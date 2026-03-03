@@ -1,0 +1,669 @@
+"use client";
+
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useParams, useRouter } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  ArrowLeft, Zap, Clock, User, Tag, AlertCircle, CheckCircle2,
+  MessageSquare, Shield, Loader2, Brain, ChevronDown,
+  ChevronUp, Send, Copy, Sparkles, ThumbsUp, ThumbsDown, Info,
+} from "lucide-react";
+import { ticketsApi, copilotApi } from "@/lib/api";
+import { RiskBadge } from "@/components/shared/RiskBadge";
+import { ScoreCircle } from "@/components/shared/ScoreCircle";
+import { formatDate, capitalize, timeAgo } from "@/lib/utils";
+import Link from "next/link";
+
+type Message = {
+  id: string;
+  sender_type: "customer" | "agent" | "system";
+  sender_name: string;
+  content: string;
+  created_at: string;
+};
+
+type Ticket = {
+  id: string;
+  ticket_number: string;
+  subject: string;
+  description: string;
+  status: string;
+  priority: string;
+  channel: string;
+  customer_name: string;
+  customer_email: string;
+  agent_id?: string;
+  agent_name?: string;
+  created_at: string;
+  updated_at: string;
+  sla_breach_at?: string;
+  intent?: string;
+  sentiment?: string;
+  audit_score?: {
+    overall: number;
+    empathy: number;
+    accuracy: number;
+    resolution: number;
+    communication: number;
+    compliance: number;
+    explanation?: string;
+  };
+  compliance_flags?: {
+    flag_type: string;
+    severity: string;
+    description: string;
+  }[];
+  messages?: Message[];
+};
+
+type CriterionExplanation = { score: number; reason: string; evidence: string };
+
+type AuditResult = {
+  id: string;
+  ticket_id: string;
+  overall_score: number;
+  greeting_score: number;
+  compliance_score: number;
+  accuracy_score: number;
+  response_time_score: number;
+  empathy_score: number;
+  clarity_score: number;
+  resolution_score: number;
+  closure_score: number;
+  team_avg_score?: number;
+  percentile_rank?: number | null;
+  score_explanations?: {
+    greeting_score?: CriterionExplanation;
+    compliance_score?: CriterionExplanation;
+    accuracy_score?: CriterionExplanation;
+    response_time_score?: CriterionExplanation;
+    empathy_score?: CriterionExplanation;
+    clarity_score?: CriterionExplanation;
+    resolution_score?: CriterionExplanation;
+    closure_score?: CriterionExplanation;
+    key_strengths?: string[];
+    key_improvements?: string[];
+  };
+  created_at: string;
+};
+
+const PRIORITY_COLOR: Record<string, string> = {
+  low: "#10B981",
+  medium: "#6366F1",
+  high: "#F59E0B",
+  critical: "#EF4444",
+};
+
+function scoreColor(score: number) {
+  if (score >= 80) return "#10B981";
+  if (score >= 65) return "#6366F1";
+  if (score >= 50) return "#F59E0B";
+  return "#EF4444";
+}
+
+export default function TicketDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const id = params.id as string;
+  const queryClient = useQueryClient();
+
+  const [draftReply, setDraftReply] = useState("");
+  const [draftMeta, setDraftMeta] = useState<{ tone_used?: string; confidence_score?: number } | null>(null);
+  const [tone, setTone] = useState<"empathetic" | "professional" | "concise">("empathetic");
+  const [aiExpanded, setAiExpanded] = useState(true);
+  const [copied, setCopied] = useState(false);
+  const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
+  const [expandedCriterion, setExpandedCriterion] = useState<string | null>(null);
+
+  const { data: ticket, isLoading } = useQuery({
+    queryKey: ["ticket", id],
+    queryFn: () => ticketsApi.get(id).then((r) => r.data as Ticket),
+  });
+
+  const { data: messages = [] } = useQuery({
+    queryKey: ["ticket-messages", id],
+    queryFn: () => ticketsApi.messages(id).then((r) => r.data),
+    enabled: !!id,
+  });
+
+  const auditMutation = useMutation({
+    mutationFn: () => ticketsApi.audit(id),
+    onSuccess: (res) => {
+      setAuditResult(res.data as AuditResult);
+      queryClient.invalidateQueries({ queryKey: ["ticket", id] });
+    },
+  });
+
+  const draftMutation = useMutation({
+    mutationFn: () => copilotApi.draftReply(id, tone),
+    onSuccess: (res) => {
+      const data = res.data as { draft_text?: string; tone_used?: string; confidence_score?: number };
+      setDraftReply(data?.draft_text || "");
+      setDraftMeta({ tone_used: data?.tone_used, confidence_score: data?.confidence_score });
+    },
+  });
+
+  const routingMutation = useMutation({
+    mutationFn: () => ticketsApi.autoAssign(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ticket", id] }),
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-4">
+        {[1, 2, 3].map((i) => <div key={i} className="skeleton h-32 rounded-xl" />)}
+      </div>
+    );
+  }
+
+  if (!ticket) {
+    return (
+      <div className="glass-card p-10 text-center">
+        <p style={{ color: "var(--text-muted)" }}>Ticket not found.</p>
+      </div>
+    );
+  }
+
+  const audit = auditResult; // use live result from mutation
+
+  const CRITERIA = audit ? [
+    { key: "greeting_score",       label: "Greeting",       score: audit.greeting_score,       color: scoreColor(audit.greeting_score) },
+    { key: "empathy_score",        label: "Empathy",        score: audit.empathy_score,        color: scoreColor(audit.empathy_score) },
+    { key: "accuracy_score",       label: "Accuracy",       score: audit.accuracy_score,       color: scoreColor(audit.accuracy_score) },
+    { key: "clarity_score",        label: "Clarity",        score: audit.clarity_score,        color: scoreColor(audit.clarity_score) },
+    { key: "resolution_score",     label: "Resolution",     score: audit.resolution_score,     color: scoreColor(audit.resolution_score) },
+    { key: "compliance_score",     label: "Compliance",     score: audit.compliance_score,     color: scoreColor(audit.compliance_score) },
+    { key: "response_time_score",  label: "Response Time",  score: audit.response_time_score,  color: scoreColor(audit.response_time_score) },
+    { key: "closure_score",        label: "Closure",        score: audit.closure_score,        color: scoreColor(audit.closure_score) },
+  ] : [];
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Back + Header */}
+      <div className="flex items-start gap-4">
+        <button
+          onClick={() => router.back()}
+          className="btn-ghost p-2 rounded-xl mt-0.5"
+        >
+          <ArrowLeft size={16} />
+        </button>
+        <div className="flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className="font-mono text-xs font-bold px-2 py-0.5 rounded"
+              style={{ background: "var(--bg-elevated)", color: "var(--indigo)" }}
+            >
+              {ticket.ticket_number || ticket.id.slice(0, 8).toUpperCase()}
+            </span>
+            <RiskBadge level={ticket.priority} size="sm" />
+            <span
+              className="text-xs px-2 py-0.5 rounded-full font-semibold"
+              style={{
+                background: ticket.status === "resolved" ? "rgba(16,185,129,0.15)" : "var(--bg-elevated)",
+                color: ticket.status === "resolved" ? "var(--emerald)" : "var(--text-secondary)",
+              }}
+            >
+              {capitalize(ticket.status)}
+            </span>
+          </div>
+          <h1 className="font-jakarta font-bold text-lg mt-1" style={{ color: "var(--text-primary)" }}>
+            {ticket.subject}
+          </h1>
+          <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+            {ticket.customer_name} · {ticket.channel} · {timeAgo(ticket.created_at)}
+          </p>
+        </div>
+
+        {/* Action buttons */}
+        <div className="flex gap-2 flex-shrink-0">
+          <button
+            onClick={() => auditMutation.mutate()}
+            disabled={auditMutation.isPending}
+            className="btn-primary text-xs py-2 px-3 flex items-center gap-1.5"
+          >
+            {auditMutation.isPending ? (
+              <Loader2 size={11} className="animate-spin" />
+            ) : (
+              <Brain size={11} />
+            )}
+            AI Audit
+          </button>
+          <button
+            onClick={() => routingMutation.mutate()}
+            disabled={routingMutation.isPending}
+            className="btn-ghost text-xs py-2 px-3 flex items-center gap-1.5"
+          >
+            {routingMutation.isPending ? <Loader2 size={11} className="animate-spin" /> : <Zap size={11} />}
+            Auto-Assign
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        {/* Left — Conversation */}
+        <div className="xl:col-span-2 flex flex-col gap-4">
+          {/* Customer Description */}
+          <div className="glass-card p-4">
+            <p className="text-xs font-bold mb-2" style={{ color: "var(--text-muted)" }}>
+              ORIGINAL REQUEST
+            </p>
+            <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              {ticket.description}
+            </p>
+            {ticket.intent && (
+              <div
+                className="mt-3 flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg w-fit"
+                style={{ background: "rgba(99,102,241,0.1)", color: "var(--indigo)" }}
+              >
+                <Brain size={11} />
+                <span>AI Intent: <strong>{capitalize(ticket.intent)}</strong></span>
+              </div>
+            )}
+          </div>
+
+          {/* Message Thread */}
+          <div className="glass-card p-4 flex flex-col gap-3">
+            <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+              CONVERSATION THREAD ({(messages as Message[]).length} messages)
+            </p>
+            <div className="flex flex-col gap-3 max-h-80 overflow-y-auto">
+              {(messages as Message[]).map((msg, i) => (
+                <motion.div
+                  key={msg.id}
+                  initial={{ opacity: 0, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.03 }}
+                  className={`flex gap-2 ${msg.sender_type === "agent" ? "flex-row-reverse" : ""}`}
+                >
+                  <div
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
+                    style={{
+                      background:
+                        msg.sender_type === "agent"
+                          ? "rgba(99,102,241,0.2)"
+                          : msg.sender_type === "customer"
+                          ? "rgba(16,185,129,0.2)"
+                          : "var(--bg-elevated)",
+                      color:
+                        msg.sender_type === "agent"
+                          ? "var(--indigo)"
+                          : msg.sender_type === "customer"
+                          ? "var(--emerald)"
+                          : "var(--text-muted)",
+                    }}
+                  >
+                    {msg.sender_name?.charAt(0) || "?"}
+                  </div>
+                  <div
+                    className="flex-1 p-3 rounded-xl text-sm leading-relaxed max-w-[80%]"
+                    style={{
+                      background:
+                        msg.sender_type === "agent"
+                          ? "rgba(99,102,241,0.1)"
+                          : "var(--bg-elevated)",
+                      color: "var(--text-secondary)",
+                      border: `1px solid ${msg.sender_type === "agent" ? "rgba(99,102,241,0.2)" : "var(--border)"}`,
+                    }}
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
+                        {msg.sender_name}
+                      </span>
+                      <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                        {timeAgo(msg.created_at)}
+                      </span>
+                    </div>
+                    {msg.content}
+                  </div>
+                </motion.div>
+              ))}
+              {(messages as Message[]).length === 0 && (
+                <p className="text-xs text-center py-4" style={{ color: "var(--text-muted)" }}>
+                  No messages yet.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* AI Draft Reply */}
+          <div className="glass-card p-4">
+            <div
+              className="flex items-center justify-between mb-3 cursor-pointer"
+              onClick={() => setAiExpanded(!aiExpanded)}
+            >
+              <div className="flex items-center gap-2">
+                <Sparkles size={14} style={{ color: "var(--indigo)" }} />
+                <p className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                  AI Draft Reply
+                </p>
+              </div>
+              {aiExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </div>
+            <AnimatePresence>
+              {aiExpanded && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="overflow-hidden"
+                >
+                  <div className="flex gap-2 mb-3">
+                    {(["empathetic", "professional", "concise"] as const).map((t) => (
+                      <button
+                        key={t}
+                        onClick={() => setTone(t)}
+                        className="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                        style={{
+                          background: tone === t ? "var(--indigo)" : "var(--bg-elevated)",
+                          color: tone === t ? "white" : "var(--text-secondary)",
+                        }}
+                      >
+                        {capitalize(t)}
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => draftMutation.mutate()}
+                      disabled={draftMutation.isPending}
+                      className="btn-primary text-xs py-1 px-3 flex items-center gap-1.5 ml-auto"
+                    >
+                      {draftMutation.isPending ? (
+                        <Loader2 size={11} className="animate-spin" />
+                      ) : (
+                        <Zap size={11} />
+                      )}
+                      Generate
+                    </button>
+                  </div>
+                  {/* Generated meta */}
+                  {draftMeta && draftReply && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="flex items-center gap-3 mb-2 px-1"
+                    >
+                      <span className="text-xs px-2 py-0.5 rounded-full font-semibold"
+                        style={{ background: "rgba(99,102,241,0.12)", color: "var(--indigo)" }}>
+                        {capitalize(draftMeta.tone_used ?? tone)} tone
+                      </span>
+                      {draftMeta.confidence_score !== undefined && (
+                        <span className="text-xs px-2 py-0.5 rounded-full font-semibold"
+                          style={{ background: "rgba(16,185,129,0.1)", color: "var(--emerald)" }}>
+                          {Math.round(draftMeta.confidence_score * 100)}% confidence
+                        </span>
+                      )}
+                      <span className="text-xs ml-auto" style={{ color: "var(--text-muted)" }}>
+                        AI-generated · edit before sending
+                      </span>
+                    </motion.div>
+                  )}
+
+                  <motion.textarea
+                    key={draftReply ? "filled" : "empty"}
+                    initial={draftReply ? { opacity: 0, y: 8 } : false}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35 }}
+                    value={draftReply}
+                    onChange={(e) => setDraftReply(e.target.value)}
+                    className="nx-input w-full text-sm resize-none"
+                    rows={draftReply ? 10 : 4}
+                    placeholder="Click Generate to create an AI-powered reply draft..."
+                    style={{
+                      fontFamily: "var(--font-inter)",
+                      lineHeight: 1.65,
+                      borderColor: draftReply ? "rgba(99,102,241,0.35)" : undefined,
+                    }}
+                  />
+
+                  {draftReply && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      className="flex gap-2 mt-2"
+                    >
+                      <button
+                        onClick={() => {
+                          navigator.clipboard.writeText(draftReply);
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 2000);
+                        }}
+                        className="btn-ghost text-xs py-1.5 px-3 flex items-center gap-1.5"
+                      >
+                        {copied ? <CheckCircle2 size={11} style={{ color: "var(--emerald)" }} /> : <Copy size={11} />}
+                        {copied ? "Copied!" : "Copy"}
+                      </button>
+                      <button
+                        onClick={() => { setDraftReply(""); setDraftMeta(null); }}
+                        className="btn-ghost text-xs py-1.5 px-3"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        Clear
+                      </button>
+                      <button className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 ml-auto">
+                        <Send size={11} /> Send Reply
+                      </button>
+                    </motion.div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+
+        {/* Right — Metadata + Audit */}
+        <div className="flex flex-col gap-4">
+          {/* Info card */}
+          <div className="glass-card p-4">
+            <p className="text-xs font-bold mb-3" style={{ color: "var(--text-muted)" }}>
+              TICKET DETAILS
+            </p>
+            {[
+              { label: "Customer", value: ticket.customer_name, icon: <User size={12} /> },
+              { label: "Email", value: ticket.customer_email, icon: <MessageSquare size={12} /> },
+              { label: "Agent", value: ticket.agent_name || "Unassigned", icon: <Tag size={12} /> },
+              { label: "Channel", value: capitalize(ticket.channel), icon: <Tag size={12} /> },
+              { label: "Created", value: formatDate(ticket.created_at), icon: <Clock size={12} /> },
+              {
+                label: "SLA Breach",
+                value: ticket.sla_breach_at ? formatDate(ticket.sla_breach_at) : "—",
+                icon: <AlertCircle size={12} />,
+                critical: !!ticket.sla_breach_at,
+              },
+            ].map((d, i) => (
+              <div
+                key={i}
+                className="flex items-center gap-2 py-2"
+                style={{ borderBottom: i < 5 ? "1px solid var(--border)" : "none" }}
+              >
+                <span style={{ color: "var(--text-muted)" }}>{d.icon}</span>
+                <span className="text-xs" style={{ color: "var(--text-muted)", width: 60, flexShrink: 0 }}>
+                  {d.label}
+                </span>
+                <span
+                  className="text-xs font-medium flex-1"
+                  style={{ color: (d as { critical?: boolean }).critical ? "var(--crimson)" : "var(--text-primary)" }}
+                >
+                  {d.value}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {/* AI Quality Scorecard */}
+          {auditMutation.isPending && (
+            <div className="glass-card p-6 flex flex-col items-center gap-3"
+              style={{ border: "1px solid rgba(99,102,241,0.2)" }}>
+              <Loader2 size={24} className="animate-spin" style={{ color: "var(--indigo)" }} />
+              <p className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+                Claude is auditing this ticket…
+              </p>
+            </div>
+          )}
+
+          {audit && !auditMutation.isPending && (
+            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}
+              className="glass-card p-4" style={{ border: "1px solid rgba(99,102,241,0.2)" }}>
+
+              {/* Header + overall */}
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Brain size={14} style={{ color: "var(--indigo)" }} />
+                  <p className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>AI QUALITY SCORECARD</p>
+                </div>
+                <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  {new Date(audit.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                </span>
+              </div>
+
+              {/* Overall score circle + team avg */}
+              <div className="flex items-center justify-center gap-6 mb-5">
+                <ScoreCircle score={audit.overall_score} size={88} label="Overall" />
+                {audit.team_avg_score !== undefined && (
+                  <div className="text-center">
+                    <p className="font-mono font-bold text-2xl" style={{ color: "var(--text-secondary)" }}>
+                      {Math.round(audit.team_avg_score)}
+                    </p>
+                    <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>Team avg</p>
+                    <p className="text-xs mt-1" style={{
+                      color: audit.overall_score >= audit.team_avg_score ? "var(--emerald)" : "var(--crimson)"
+                    }}>
+                      {audit.overall_score >= audit.team_avg_score ? "▲" : "▼"}{" "}
+                      {Math.abs(Math.round(audit.overall_score - audit.team_avg_score))} pts
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* 8 criteria bars — click to expand explanation */}
+              <div className="flex flex-col gap-1.5 mb-4">
+                {CRITERIA.map((c, i) => {
+                  const expl = audit.score_explanations?.[c.key as keyof typeof audit.score_explanations] as CriterionExplanation | undefined;
+                  const isOpen = expandedCriterion === c.key;
+                  return (
+                    <div key={c.key}>
+                      <div
+                        className="flex items-center gap-2 py-1 rounded-lg px-1 cursor-pointer"
+                        style={{ background: isOpen ? "rgba(99,102,241,0.06)" : "transparent" }}
+                        onClick={() => setExpandedCriterion(isOpen ? null : c.key)}
+                      >
+                        <span className="text-xs flex-shrink-0" style={{ color: "var(--text-muted)", width: 84 }}>{c.label}</span>
+                        <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                          <motion.div className="h-full rounded-full"
+                            initial={{ width: 0 }} animate={{ width: `${c.score}%` }}
+                            transition={{ duration: 0.8, delay: i * 0.06 }}
+                            style={{ background: c.color }} />
+                        </div>
+                        <span className="font-mono text-xs font-bold w-7 text-right flex-shrink-0" style={{ color: c.color }}>
+                          {Math.round(c.score)}
+                        </span>
+                        {expl && <Info size={10} style={{ color: "var(--text-muted)", flexShrink: 0 }} />}
+                      </div>
+
+                      <AnimatePresence>
+                        {isOpen && expl && (
+                          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }}
+                            className="overflow-hidden">
+                            <div className="mx-1 mb-1 p-2.5 rounded-lg text-xs"
+                              style={{ background: "var(--bg-elevated)", border: "1px solid var(--border)" }}>
+                              <p className="leading-relaxed mb-1.5" style={{ color: "var(--text-secondary)" }}>
+                                {expl.reason}
+                              </p>
+                              <div className="p-2 rounded-md italic text-xs"
+                                style={{ background: "rgba(99,102,241,0.07)", color: "var(--text-muted)", borderLeft: `2px solid ${c.color}` }}>
+                                &ldquo;{expl.evidence}&rdquo;
+                              </div>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Key Strengths */}
+              {(audit.score_explanations?.key_strengths?.length ?? 0) > 0 && (
+                <div className="mb-3">
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <ThumbsUp size={11} style={{ color: "var(--emerald)" }} />
+                    <p className="text-xs font-bold" style={{ color: "var(--emerald)" }}>Key Strengths</p>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    {audit.score_explanations!.key_strengths!.map((s, i) => (
+                      <div key={i} className="flex items-start gap-2 p-2 rounded-lg text-xs"
+                        style={{ background: "rgba(16,185,129,0.07)", border: "1px solid rgba(16,185,129,0.15)" }}>
+                        <CheckCircle2 size={10} style={{ color: "var(--emerald)", marginTop: 1, flexShrink: 0 }} />
+                        <span style={{ color: "var(--text-secondary)" }}>{s}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Key Improvements */}
+              {(audit.score_explanations?.key_improvements?.length ?? 0) > 0 && (
+                <div>
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <ThumbsDown size={11} style={{ color: "var(--amber)" }} />
+                    <p className="text-xs font-bold" style={{ color: "var(--amber)" }}>Improvements Needed</p>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    {audit.score_explanations!.key_improvements!.map((s, i) => (
+                      <div key={i} className="flex items-start gap-2 p-2 rounded-lg text-xs"
+                        style={{ background: "rgba(245,158,11,0.07)", border: "1px solid rgba(245,158,11,0.15)" }}>
+                        <AlertCircle size={10} style={{ color: "var(--amber)", marginTop: 1, flexShrink: 0 }} />
+                        <span style={{ color: "var(--text-secondary)" }}>{s}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+
+          {!audit && !auditMutation.isPending && (
+            <div className="glass-card p-6 flex flex-col items-center gap-2 text-center"
+              style={{ border: "1px dashed var(--border)" }}>
+              <Brain size={28} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                No audit yet. Click <strong>AI Audit</strong> to analyze this ticket.
+              </p>
+            </div>
+          )}
+
+          {/* Compliance Flags */}
+          {(ticket.compliance_flags?.length ?? 0) > 0 && (
+            <div className="glass-card p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Shield size={13} style={{ color: "var(--crimson)" }} />
+                <p className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
+                  COMPLIANCE FLAGS
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                {ticket.compliance_flags?.map((f, i) => (
+                  <div
+                    key={i}
+                    className="flex items-start gap-2 p-2 rounded-lg"
+                    style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)" }}
+                  >
+                    <AlertCircle size={11} style={{ color: "var(--crimson)", marginTop: 2, flexShrink: 0 }} />
+                    <div>
+                      <p className="text-xs font-bold" style={{ color: "var(--crimson)" }}>
+                        {capitalize(f.flag_type.replace("_", " "))}
+                      </p>
+                      <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                        {f.description}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
