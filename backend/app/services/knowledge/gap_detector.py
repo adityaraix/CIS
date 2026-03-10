@@ -73,10 +73,9 @@ class GapDetector:
         }
 
     async def get_open_gaps(self, limit: int = 20) -> List[Dict[str, Any]]:
-        """Get all open KB gaps sorted by priority and frequency."""
+        """Get all KB gaps (all statuses) sorted by priority and frequency."""
         result = await self.db.execute(
             select(KnowledgeGap)
-            .where(KnowledgeGap.status == GapStatus.OPEN)
             .order_by(
                 KnowledgeGap.priority.desc(),
                 KnowledgeGap.frequency.desc(),
@@ -94,7 +93,8 @@ class GapDetector:
                 "priority": g.priority.value,
                 "status": g.status.value,
                 "suggested_article_title": g.suggested_article_title,
-                "evidence_tickets": len(g.evidence_ticket_ids),
+                "suggested_article_content": g.suggested_article_content,
+                "evidence_ticket_ids": g.evidence_ticket_ids or [],
                 "created_at": g.created_at.isoformat(),
             }
             for g in gaps

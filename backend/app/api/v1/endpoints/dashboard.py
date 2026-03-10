@@ -118,14 +118,23 @@ Provide:
 - coaching_recommendations: 2-3 specific coaching actions
 """
 
-    insights = await chat_completion_json(
-        messages=[
-            {"role": "system", "content": TEAM_INSIGHTS_SYSTEM},
-            {"role": "user", "content": user_prompt},
-        ],
-        temperature=0.2,
-        max_tokens=1000,
-    )
+    try:
+        insights = await chat_completion_json(
+            messages=[
+                {"role": "system", "content": TEAM_INSIGHTS_SYSTEM},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.2,
+            max_tokens=1000,
+        )
+    except Exception:
+        diff = team_avg - company_avg
+        insights = {
+            "team_performance_level": "good" if diff >= 0 else "needs_improvement",
+            "key_strengths": ["Data collected — AI insights unavailable"],
+            "improvement_areas": ["AI model not reachable at this time"],
+            "coaching_recommendations": ["Retry once the LLM service is available"],
+        }
 
     return {
         "team_average": round(team_avg, 1),

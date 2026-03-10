@@ -16,7 +16,7 @@ class OllamaProvider(BaseProvider):
         super().__init__(model_config)
         # Ollama typically runs on localhost:11434
         # But can be configured via api_key field (e.g., "http://192.168.1.100:11434")
-        endpoint = model_config.api_key or "http://localhost:11434/v1"
+        endpoint = (model_config.api_key or "http://localhost:11434/v1").strip()
         if not endpoint.startswith("http"):
             endpoint = f"http://{endpoint}"
         if not endpoint.endswith("/v1"):
