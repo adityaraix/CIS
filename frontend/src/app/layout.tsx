@@ -3,7 +3,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
-  title: "SigNity NexaIQ — Next-Gen Conversation Intelligence",
+  title: "SigNity NexaAI — Next-Gen Conversation Intelligence",
   description: "AI-powered customer support intelligence platform",
 };
 

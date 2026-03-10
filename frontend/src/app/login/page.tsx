@@ -82,7 +82,7 @@ export default function LoginPage() {
               <Zap size={28} className="text-white" />
             </motion.div>
             <h1 className="font-jakarta font-extrabold text-2xl gradient-text">
-              SigNity NexaIQ
+              SigNity NexaAI
             </h1>
             <p className="text-sm mt-1" style={{ color: "var(--text-secondary)" }}>
               Next-Gen Intelligence for Every Conversation
@@ -162,7 +162,7 @@ export default function LoginPage() {
               ) : (
                 <>
                   <Zap size={16} />
-                  <span>Sign in to NexaIQ</span>
+                  <span>Sign in to NexaAI</span>
                 </>
               )}
             </motion.button>
