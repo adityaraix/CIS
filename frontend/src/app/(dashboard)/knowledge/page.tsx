@@ -13,7 +13,7 @@ import { RiskBadge } from "@/components/shared/RiskBadge";
 import { capitalize } from "@/lib/utils";
 
 type KnowledgeGap = {
-  id: string;
+  gap_id: string;
   topic: string;
   gap_type: string;
   frequency: number;
@@ -39,11 +39,11 @@ const STATUS_COLOR: Record<string, string> = {
 
 export default function KnowledgePage() {
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [analyzing, setAnalyzing] = useState(false);
   const [filter, setFilter] = useState<"all" | "open" | "in_progress" | "resolved">("all");
+  const [analyzeResult, setAnalyzeResult] = useState<{ tickets_analyzed: number; gaps_found: number } | null>(null);
   const queryClient = useQueryClient();
 
-  const { data: gaps = [], isLoading, refetch } = useQuery({
+  const { data: gaps = [], isLoading } = useQuery({
     queryKey: ["knowledge-gaps", filter],
     queryFn: () =>
       knowledgeApi.listGaps().then((r) => {
@@ -54,11 +54,13 @@ export default function KnowledgePage() {
 
   const analyzeMutation = useMutation({
     mutationFn: () => knowledgeApi.analyzeGaps({ days: 30 }),
-    onSuccess: () => {
-      setAnalyzing(false);
+    onSuccess: (res) => {
+      const data = res.data;
+      setAnalyzeResult({ tickets_analyzed: data.tickets_analyzed, gaps_found: data.gaps_found });
       queryClient.invalidateQueries({ queryKey: ["knowledge-gaps"] });
+      setTimeout(() => setAnalyzeResult(null), 6000);
     },
-    onError: () => setAnalyzing(false),
+    onError: () => setAnalyzeResult(null),
   });
 
   const markInProgress = useMutation({
@@ -134,10 +136,7 @@ export default function KnowledgePage() {
               ))}
             </div>
             <button
-              onClick={() => {
-                setAnalyzing(true);
-                analyzeMutation.mutate();
-              }}
+              onClick={() => analyzeMutation.mutate()}
               disabled={analyzeMutation.isPending}
               className="btn-primary text-xs py-2 px-4 flex items-center gap-2"
             >
@@ -165,6 +164,22 @@ export default function KnowledgePage() {
             agents struggled, and auto-drafts Knowledge Base articles for each gap detected.
           </span>
         </div>
+
+        {/* Analysis result feedback */}
+        {analyzeResult && (
+          <div
+            className="mt-3 p-3 rounded-xl text-xs font-semibold flex items-center gap-2"
+            style={{
+              background: analyzeResult.gaps_found > 0 ? "rgba(99,102,241,0.12)" : "rgba(245,158,11,0.1)",
+              border: `1px solid ${analyzeResult.gaps_found > 0 ? "rgba(99,102,241,0.3)" : "rgba(245,158,11,0.3)"}`,
+              color: analyzeResult.gaps_found > 0 ? "var(--indigo)" : "var(--amber)",
+            }}
+          >
+            {analyzeResult.gaps_found > 0
+              ? `Analysis complete — scanned ${analyzeResult.tickets_analyzed} tickets, found ${analyzeResult.gaps_found} new gap${analyzeResult.gaps_found !== 1 ? "s" : ""}`
+              : `Analysis complete — scanned ${analyzeResult.tickets_analyzed} ticket${analyzeResult.tickets_analyzed !== 1 ? "s" : ""}. No new gaps detected (all accuracy scores above threshold).`}
+          </div>
+        )}
       </div>
 
       {/* Gap Cards */}
@@ -189,7 +204,7 @@ export default function KnowledgePage() {
         ) : (
           (gaps as KnowledgeGap[]).map((gap, i) => (
             <motion.div
-              key={gap.id}
+              key={gap.gap_id}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.04 }}
@@ -198,7 +213,7 @@ export default function KnowledgePage() {
               {/* Gap Header */}
               <div
                 className="p-4 flex items-start gap-3 cursor-pointer"
-                onClick={() => setExpanded(expanded === gap.id ? null : gap.id)}
+                onClick={() => setExpanded(expanded === gap.gap_id ? null : gap.gap_id)}
               >
                 <div
                   className="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0"
@@ -236,7 +251,7 @@ export default function KnowledgePage() {
                   >
                     ×{gap.frequency}
                   </span>
-                  {expanded === gap.id ? (
+                  {expanded === gap.gap_id ? (
                     <ChevronUp size={15} style={{ color: "var(--text-muted)" }} />
                   ) : (
                     <ChevronDown size={15} style={{ color: "var(--text-muted)" }} />
@@ -246,7 +261,7 @@ export default function KnowledgePage() {
 
               {/* Expanded — AI Drafted Article */}
               <AnimatePresence>
-                {expanded === gap.id && (
+                {expanded === gap.gap_id && (
                   <motion.div
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: "auto", opacity: 1 }}
@@ -304,7 +319,7 @@ export default function KnowledgePage() {
                       <div className="flex gap-2">
                         {gap.status === "open" && (
                           <button
-                            onClick={() => markInProgress.mutate(gap.id)}
+                            onClick={() => markInProgress.mutate(gap.gap_id)}
                             disabled={markInProgress.isPending}
                             className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5"
                           >
@@ -318,7 +333,7 @@ export default function KnowledgePage() {
                         )}
                         {gap.status === "in_progress" && (
                           <button
-                            onClick={() => markResolved.mutate(gap.id)}
+                            onClick={() => markResolved.mutate(gap.gap_id)}
                             disabled={markResolved.isPending}
                             className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5"
                             style={{ background: "var(--emerald)" }}
