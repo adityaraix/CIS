@@ -68,7 +68,7 @@ export function Sidebar() {
                 SigNity
               </p>
               <p className="gradient-text font-jakarta font-extrabold text-base leading-none">
-                NexaIQ
+                NexaAI
               </p>
             </motion.div>
           )}

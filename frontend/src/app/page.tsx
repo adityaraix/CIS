@@ -34,14 +34,14 @@ const STATS = [
 ];
 
 const HOW_IT_WORKS = [
-  { step: "01", title: "Ingest Interactions", desc: "Connect your ticketing system and call center. NexaIQ ingests every ticket, message, and call recording automatically.", color: "#6366F1" },
+  { step: "01", title: "Ingest Interactions", desc: "Connect your ticketing system and call center. NexaAI ingests every ticket, message, and call recording automatically.", color: "#6366F1" },
   { step: "02", title: "AI Analysis Engine", desc: "Claude AI audits quality, detects sentiment, flags compliance issues, and identifies patterns — all in real-time.", color: "#10B981" },
   { step: "03", title: "Actionable Intelligence", desc: "Supervisors get dashboards, churn alerts, SLA warnings, and coaching plans. Agents get copilot draft assistance.", color: "#F59E0B" },
   { step: "04", title: "Continuous Improvement", desc: "Track quality trends over time. Auto-generate weekly reports. Close knowledge gaps before customers notice them.", color: "#38BDF8" },
 ];
 
 const TESTIMONIALS = [
-  { text: "NexaIQ cut our SLA breach rate by 60% in the first month. The auto-escalation alone saved us two major enterprise accounts.", author: "Sarah Chen", role: "VP Customer Success, TechFlow Inc.", rating: 5 },
+  { text: "NexaAI cut our SLA breach rate by 60% in the first month. The auto-escalation alone saved us two major enterprise accounts.", author: "Sarah Chen", role: "VP Customer Success, TechFlow Inc.", rating: 5 },
   { text: "The churn risk detection is incredible. We caught a high-value customer about to cancel and retained them with the AI-generated playbook.", author: "Marcus Williams", role: "Head of Support, NovaCorp", rating: 5 },
   { text: "Our agents love the copilot. Draft reply quality is up, handle time is down. The knowledge gap detector fixed 3 major KB gaps we didn't know existed.", author: "Priya Sharma", role: "Support Operations Manager, CloudBase", rating: 5 },
 ];
@@ -367,7 +367,7 @@ function VideoModal({ onClose }: { onClose: () => void }) {
           </div>
           <div className="flex-1 mx-3 rounded-md px-4 py-1.5 text-xs text-center"
             style={{ background: "rgba(0,0,0,0.35)", color: "var(--text-muted)", border: "1px solid var(--border-dim)" }}>
-            app.nexaiq.io/dashboard — Platform Demo
+            app.NexaAI.io/dashboard — Platform Demo
           </div>
           <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-lg"
             style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
@@ -488,7 +488,7 @@ export default function LandingPage() {
             <Zap size={18} className="text-white" />
           </div>
           <div>
-            <span className="font-jakarta font-extrabold text-base gradient-text">SigNity NexaIQ</span>
+            <span className="font-jakarta font-extrabold text-base gradient-text">SigNity NexaAI</span>
             <span className="text-xs ml-2 hidden sm:inline" style={{ color: "var(--text-muted)" }}>by SigNity Solutions</span>
           </div>
         </div>
@@ -533,7 +533,7 @@ export default function LandingPage() {
 
         <motion.p initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.2 }}
           className="text-lg sm:text-xl mt-6 max-w-2xl leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-          SigNity NexaIQ is an AI-powered support intelligence platform that audits quality,
+          SigNity NexaAI is an AI-powered support intelligence platform that audits quality,
           predicts churn, monitors SLA compliance, and coaches agents — all in real-time.
         </motion.p>
 
@@ -622,7 +622,7 @@ export default function LandingPage() {
               Watch the platform{" "}<span className="gradient-text">in 2 minutes</span>
             </h2>
             <p className="text-base mt-3 max-w-xl mx-auto" style={{ color: "var(--text-secondary)" }}>
-              See how NexaIQ transforms raw support data into instant, actionable intelligence.
+              See how NexaAI transforms raw support data into instant, actionable intelligence.
             </p>
           </FadeIn>
 
@@ -639,7 +639,7 @@ export default function LandingPage() {
                 </div>
                 <div className="flex-1 mx-4 rounded-md px-4 py-1.5 text-xs text-center"
                   style={{ background: "rgba(0,0,0,0.3)", color: "var(--text-muted)", border: "1px solid var(--border-dim)" }}>
-                  app.nexaiq.io/dashboard
+                  app.NexaAI.io/dashboard
                 </div>
                 <div className="w-8" />
               </div>
@@ -882,7 +882,7 @@ export default function LandingPage() {
                 SigNity Solutions is a global technology services company founded in 2009, headquartered in Mohali, India. With over 15 years of expertise in AI, machine learning, and enterprise software, SigNity has delivered 1000+ projects across 40+ countries.
               </p>
               <p className="text-base leading-relaxed mb-6" style={{ color: "var(--text-secondary)" }}>
-                NexaIQ is SigNity&apos;s flagship AI product — born from years of building custom support automation solutions for enterprises.
+                NexaAI is SigNity&apos;s flagship AI product — born from years of building custom support automation solutions for enterprises.
               </p>
               <div className="flex flex-col gap-2 mb-6">
                 {["AI & Machine Learning Solutions", "Enterprise Software Development", "Cloud & DevOps Automation", "Business Process Automation (BPA)", "Custom CRM & Support Tooling"].map((s, i) => (
@@ -972,7 +972,7 @@ export default function LandingPage() {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <Link href="/login" className="btn-primary flex items-center gap-2 py-4 px-10 text-base">
-                <Zap size={18} />Launch NexaIQ Free<ArrowRight size={16} />
+                <Zap size={18} />Launch NexaAI Free<ArrowRight size={16} />
               </Link>
               <button onClick={() => setShowDemo(true)} className="btn-ghost flex items-center gap-2 py-4 px-8 text-base" style={{ border: "1px solid rgba(99,102,241,0.4)", color: "#a5b4fc" }}>
                 <Calendar size={18} />Book a Demo
@@ -997,7 +997,7 @@ export default function LandingPage() {
                 <Zap size={15} className="text-white" />
               </div>
               <div>
-                <span className="font-jakarta font-bold text-sm gradient-text">SigNity NexaIQ</span>
+                <span className="font-jakarta font-bold text-sm gradient-text">SigNity NexaAI</span>
                 <span className="text-xs ml-2" style={{ color: "var(--text-muted)" }}>© {new Date().getFullYear()} SigNity Solutions Pvt. Ltd.</span>
               </div>
             </div>
