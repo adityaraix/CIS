@@ -28,6 +28,17 @@ class ComplianceFlagResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ComplianceFlagCreate(BaseModel):
+    ticket_id: Optional[UUID] = None
+    call_id: Optional[UUID] = None
+    agent_id: Optional[UUID] = None
+    flag_type: ComplianceFlagType
+    severity: ComplianceSeverity
+    description: str
+    evidence: Optional[str] = None
+    evidence_location: Optional[str] = None
+
+
 class ComplianceFlagResolve(BaseModel):
     resolution_notes: str
 

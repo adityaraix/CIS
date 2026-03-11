@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { CopilotPanel } from "@/components/layout/CopilotPanel";
+import { ToastContainer } from "@/components/shared/ToastContainer";
 import { useAuthStore } from "@/store/authStore";
 import { useUIStore } from "@/store/uiStore";
-import { usePathname } from "next/navigation";
 
 const PAGE_TITLES: Record<string, string> = {
   "/dashboard":  "Command Center",
@@ -18,6 +18,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/alerts":     "Smart Alerts",
   "/knowledge":  "Knowledge Base",
   "/customers":  "Customers",
+  "/settings":   "Settings",
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -35,7 +36,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const title =
     PAGE_TITLES[pathname] ??
     (pathname.startsWith("/tickets/") ? "Ticket Detail" :
-     pathname.startsWith("/calls/") ? "Call Review" : "");
+     pathname.startsWith("/calls/")   ? "Call Review"   :
+     pathname.startsWith("/customers/") ? "Customer Profile" : "");
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: "var(--bg-base)" }}>
@@ -46,14 +48,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         <div className="flex flex-1 overflow-hidden">
           {/* Main content */}
-          <main className="flex-1 overflow-y-auto p-6">
-            {children}
+          <main className="flex-1 overflow-y-auto p-5 lg:p-6">
+            <div key={pathname} className="page-enter">
+              {children}
+            </div>
           </main>
 
           {/* Copilot panel */}
           <CopilotPanel />
         </div>
       </div>
+
+      {/* Global toast notifications */}
+      <ToastContainer />
     </div>
   );
 }
