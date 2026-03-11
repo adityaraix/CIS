@@ -4,8 +4,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AIModelConfig } from "@/types";
 import { settingsApi } from "@/lib/api";
-import { Badge } from "@radix-ui/react-badge";
-import { CheckCircle2, AlertCircle, Loader2, Trash2, Edit2 } from "lucide-react";
+import { CheckCircle2, AlertCircle, Loader2, Trash2 } from "lucide-react";
 
 interface ModelCardProps {
   model: AIModelConfig;
@@ -17,23 +16,21 @@ export default function ModelCard({ model, priority }: ModelCardProps) {
   const [isTestRunning, setIsTestRunning] = useState(false);
   const [testResult, setTestResult] = useState<{ status: string; latency_ms?: number; error?: string } | null>(null);
   const [showTestResult, setShowTestResult] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const deleteModelMutation = useMutation({
     mutationFn: () => settingsApi.deleteModel(model.id),
     onSuccess: () => {
-      console.log(`✅ Model "${model.display_name}" deleted successfully`);
       queryClient.invalidateQueries({ queryKey: ["models"] });
+      window.location.reload();
     },
     onError: (error: any) => {
       const errorDetail = error.response?.data?.detail || error.message;
-      console.error(`❌ Delete failed for "${model.display_name}":`, errorDetail);
-
-      // Show user-friendly error message
-      if (errorDetail?.includes("last active model")) {
-        alert("⚠️ Cannot delete the last active model!\n\nYou must add another active model first, then you can delete this one.");
-      } else {
-        alert(`Delete failed: ${errorDetail}`);
-      }
+      const msg = errorDetail?.includes("last active model")
+        ? "Cannot delete — this is the last active model. Add another model first."
+        : `Delete failed: ${errorDetail}`;
+      setDeleteError(msg);
+      setTimeout(() => setDeleteError(null), 5000);
     },
   });
 
@@ -138,6 +135,14 @@ export default function ModelCard({ model, priority }: ModelCardProps) {
           ) : (
             <p>✗ Connection failed: {testResult.error}</p>
           )}
+        </div>
+      )}
+
+      {/* Delete Error */}
+      {deleteError && (
+        <div className="mb-3 p-2.5 rounded-md text-xs bg-red-900/30 border border-red-700/50 text-red-300 flex items-center gap-2">
+          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+          {deleteError}
         </div>
       )}
 

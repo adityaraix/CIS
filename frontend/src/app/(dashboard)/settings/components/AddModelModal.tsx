@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AIProvider } from "@/types";
 import { X, Loader2 } from "lucide-react";
 
@@ -92,7 +92,7 @@ export default function AddModelModal({ onClose, onSubmit, isLoading }: AddModel
   const [timeoutSeconds, setTimeoutSeconds] = useState(30);
 
   // Update timeout based on provider (Ollama needs more time)
-  React.useEffect(() => {
+  useEffect(() => {
     if (provider === "ollama") {
       setTimeoutSeconds(60);
     } else {
