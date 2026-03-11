@@ -4,7 +4,7 @@ Admin Settings endpoints — manage AI models and platform settings.
 
 from typing import List
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -209,7 +209,7 @@ async def test_model(
 
 @router.put("/models/reorder", status_code=200)
 async def reorder_models(
-    payload: List[dict],
+    payload: List[dict] = Body(...),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):

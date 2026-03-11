@@ -68,6 +68,12 @@ class DraftGenerator:
             max_tokens=1500,
         )
 
+        # Track KB article usage
+        for article in kb_articles:
+            article.times_referenced = (article.times_referenced or 0) + 1
+        if kb_articles:
+            await self.db.flush()
+
         # Attach full KB article data to response
         result["suggested_kb_articles"] = [
             {"id": str(a.id), "title": a.title, "category": a.category}
