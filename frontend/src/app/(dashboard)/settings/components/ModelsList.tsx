@@ -16,74 +16,55 @@ export default function ModelsList({ models, onModelsReordered }: ModelsListProp
   const [localModels, setLocalModels] = useState<AIModelConfig[]>(models);
 
   const reorderMutation = useMutation({
-    mutationFn: (data: Array<{ id: string; priority: number }>) =>
-      settingsApi.reorderModels(data),
-    onSuccess: () => {
-      onModelsReordered();
-    },
+    mutationFn: (data: Array<{ id: string; priority: number }>) => settingsApi.reorderModels(data),
+    onSuccess: () => onModelsReordered(),
   });
 
-  const moveUp = (index: number) => {
-    if (index === 0) return;
-
-    const newModels = [...localModels];
-    const temp = newModels[index];
-    newModels[index] = newModels[index - 1];
-    newModels[index - 1] = temp;
-
-    // Update priorities
-    const priorityMap = newModels.map((model, idx) => ({
-      id: model.id,
-      priority: idx + 1,
-    }));
-
-    setLocalModels(newModels);
-    reorderMutation.mutate(priorityMap);
-  };
-
-  const moveDown = (index: number) => {
-    if (index === localModels.length - 1) return;
-
-    const newModels = [...localModels];
-    const temp = newModels[index];
-    newModels[index] = newModels[index + 1];
-    newModels[index + 1] = temp;
-
-    // Update priorities
-    const priorityMap = newModels.map((model, idx) => ({
-      id: model.id,
-      priority: idx + 1,
-    }));
-
-    setLocalModels(newModels);
-    reorderMutation.mutate(priorityMap);
+  const swap = (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= localModels.length) return;
+    const next = [...localModels];
+    [next[index], next[target]] = [next[target], next[index]];
+    setLocalModels(next);
+    reorderMutation.mutate(next.map((m, i) => ({ id: m.id, priority: i + 1 })));
   };
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-2">
       {localModels.map((model, index) => (
-        <div key={model.id} className="flex items-start gap-3">
-          {/* Reorder Controls */}
-          <div className="flex flex-col gap-1 pt-1">
+        <div key={model.id} className="flex items-start gap-2">
+          {/* Reorder controls */}
+          <div className="flex flex-col gap-1 pt-3 flex-shrink-0">
             <button
-              onClick={() => moveUp(index)}
+              onClick={() => swap(index, -1)}
               disabled={index === 0 || reorderMutation.isPending}
-              className="p-1 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
-              title="Move up"
+              className="w-6 h-6 rounded-lg flex items-center justify-center transition-all disabled:opacity-30"
+              style={{
+                background: "var(--bg-elevated)",
+                border: "1px solid var(--border)",
+                color: "var(--text-muted)",
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text-primary)")}
+              onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
             >
-              <ArrowUp className="w-4 h-4 text-gray-600" />
+              <ArrowUp size={11} />
             </button>
             <button
-              onClick={() => moveDown(index)}
+              onClick={() => swap(index, 1)}
               disabled={index === localModels.length - 1 || reorderMutation.isPending}
-              className="p-1 hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed rounded"
-              title="Move down"
+              className="w-6 h-6 rounded-lg flex items-center justify-center transition-all disabled:opacity-30"
+              style={{
+                background: "var(--bg-elevated)",
+                border: "1px solid var(--border)",
+                color: "var(--text-muted)",
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text-primary)")}
+              onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
             >
-              <ArrowDown className="w-4 h-4 text-gray-600" />
+              <ArrowDown size={11} />
             </button>
           </div>
 
-          {/* Model Card */}
           <div className="flex-1">
             <ModelCard model={model} priority={index + 1} />
           </div>

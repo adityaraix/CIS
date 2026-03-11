@@ -5,8 +5,9 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   BookOpen, Zap, ChevronDown, ChevronUp, CheckCircle2,
-  Clock, AlertCircle, Search, Plus, RefreshCw, Loader2,
-  FileText, TrendingUp, Brain,
+  Clock, AlertCircle, Search, Loader2,
+  FileText, TrendingUp, Brain, Copy, Check, Upload,
+  BookMarked, Tag, Hash,
 } from "lucide-react";
 import { knowledgeApi } from "@/lib/api";
 import { RiskBadge } from "@/components/shared/RiskBadge";
@@ -25,6 +26,18 @@ type KnowledgeGap = {
   created_at: string;
 };
 
+type KBArticle = {
+  id: string;
+  title: string;
+  content: string;
+  category?: string;
+  tags: string[];
+  is_active: boolean;
+  times_referenced: number;
+  created_at: string;
+  updated_at: string;
+};
+
 const GAP_TYPE_ICON: Record<string, string> = {
   missing_article: "📄",
   outdated_article: "⏰",
@@ -38,12 +51,17 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 export default function KnowledgePage() {
+  const [tab, setTab] = useState<"gaps" | "articles">("gaps");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "open" | "in_progress" | "resolved">("all");
+  const [articleSearch, setArticleSearch] = useState("");
   const [analyzeResult, setAnalyzeResult] = useState<{ tickets_analyzed: number; gaps_found: number } | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [publishSuccess, setPublishSuccess] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
-  const { data: gaps = [], isLoading } = useQuery({
+  // ── Gaps query ──────────────────────────────────────────────────
+  const { data: gaps = [], isLoading: gapsLoading } = useQuery({
     queryKey: ["knowledge-gaps", filter],
     queryFn: () =>
       knowledgeApi.listGaps().then((r) => {
@@ -52,6 +70,19 @@ export default function KnowledgePage() {
       }),
   });
 
+  // ── Articles query ───────────────────────────────────────────────
+  const { data: articles = [], isLoading: articlesLoading } = useQuery({
+    queryKey: ["knowledge-articles", articleSearch],
+    queryFn: async () => {
+      if (articleSearch.trim().length >= 2) {
+        return knowledgeApi.searchArticles(articleSearch).then((r) => r.data as KBArticle[]);
+      }
+      return knowledgeApi.listArticles(false).then((r) => r.data as KBArticle[]);
+    },
+    enabled: tab === "articles",
+  });
+
+  // ── Mutations ────────────────────────────────────────────────────
   const analyzeMutation = useMutation({
     mutationFn: () => knowledgeApi.analyzeGaps({ days: 30 }),
     onSuccess: (res) => {
@@ -73,13 +104,31 @@ export default function KnowledgePage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["knowledge-gaps"] }),
   });
 
+  const publishMutation = useMutation({
+    mutationFn: (gapId: string) => knowledgeApi.publishFromGap(gapId),
+    onSuccess: (_res, gapId) => {
+      setPublishSuccess(gapId);
+      queryClient.invalidateQueries({ queryKey: ["knowledge-gaps"] });
+      queryClient.invalidateQueries({ queryKey: ["knowledge-articles"] });
+      setTimeout(() => setPublishSuccess(null), 5000);
+    },
+  });
+
+  // ── Helpers ──────────────────────────────────────────────────────
+  const handleCopy = (gapId: string, text: string) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(gapId);
+      setTimeout(() => setCopied(null), 2000);
+    });
+  };
+
   const openCount = (gaps as KnowledgeGap[]).filter((g) => g.status === "open").length;
   const criticalCount = (gaps as KnowledgeGap[]).filter((g) => g.priority === "critical" || g.priority === "high").length;
   const resolvedCount = (gaps as KnowledgeGap[]).filter((g) => g.status === "resolved").length;
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Header */}
+      {/* Stats row */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         {[
           { label: "Open Gaps", value: openCount, color: "var(--amber)", icon: <AlertCircle size={16} /> },
@@ -110,254 +159,438 @@ export default function KnowledgePage() {
         ))}
       </div>
 
-      {/* AI Analysis + Filters */}
-      <div className="glass-card p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Brain size={16} style={{ color: "var(--indigo)" }} />
-            <h3 className="font-jakarta font-bold text-sm" style={{ color: "var(--text-primary)" }}>
-              AI Knowledge Gap Detector
-            </h3>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="flex gap-1">
-              {(["all", "open", "in_progress", "resolved"] as const).map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
-                  style={{
-                    background: filter === f ? "var(--indigo)" : "var(--bg-elevated)",
-                    color: filter === f ? "white" : "var(--text-secondary)",
-                  }}
-                >
-                  {f === "in_progress" ? "In Progress" : capitalize(f)}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => analyzeMutation.mutate()}
-              disabled={analyzeMutation.isPending}
-              className="btn-primary text-xs py-2 px-4 flex items-center gap-2"
-            >
-              {analyzeMutation.isPending ? (
-                <Loader2 size={12} className="animate-spin" />
-              ) : (
-                <Zap size={12} />
-              )}
-              Run Analysis
-            </button>
-          </div>
-        </div>
-
-        <div
-          className="p-3 rounded-xl text-xs flex items-start gap-2"
-          style={{
-            background: "rgba(99,102,241,0.08)",
-            border: "1px solid rgba(99,102,241,0.2)",
-            color: "var(--text-secondary)",
-          }}
-        >
-          <Brain size={13} style={{ color: "var(--indigo)", flexShrink: 0, marginTop: 1 }} />
-          <span>
-            AI scans tickets with accuracy scores below 60% over the last 30 days, identifies recurring topics where
-            agents struggled, and auto-drafts Knowledge Base articles for each gap detected.
-          </span>
-        </div>
-
-        {/* Analysis result feedback */}
-        {analyzeResult && (
-          <div
-            className="mt-3 p-3 rounded-xl text-xs font-semibold flex items-center gap-2"
+      {/* Tab bar */}
+      <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background: "var(--bg-elevated)" }}>
+        {[
+          { id: "gaps", label: "Knowledge Gaps", icon: <Brain size={13} /> },
+          { id: "articles", label: "Published Articles", icon: <BookMarked size={13} /> },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id as "gaps" | "articles")}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all"
             style={{
-              background: analyzeResult.gaps_found > 0 ? "rgba(99,102,241,0.12)" : "rgba(245,158,11,0.1)",
-              border: `1px solid ${analyzeResult.gaps_found > 0 ? "rgba(99,102,241,0.3)" : "rgba(245,158,11,0.3)"}`,
-              color: analyzeResult.gaps_found > 0 ? "var(--indigo)" : "var(--amber)",
+              background: tab === t.id ? "var(--indigo)" : "transparent",
+              color: tab === t.id ? "white" : "var(--text-secondary)",
             }}
           >
-            {analyzeResult.gaps_found > 0
-              ? `Analysis complete — scanned ${analyzeResult.tickets_analyzed} tickets, found ${analyzeResult.gaps_found} new gap${analyzeResult.gaps_found !== 1 ? "s" : ""}`
-              : `Analysis complete — scanned ${analyzeResult.tickets_analyzed} ticket${analyzeResult.tickets_analyzed !== 1 ? "s" : ""}. No new gaps detected (all accuracy scores above threshold).`}
-          </div>
-        )}
+            {t.icon}
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {/* Gap Cards */}
-      <div className="flex flex-col gap-3">
-        {isLoading ? (
-          [1, 2, 3].map((i) => <div key={i} className="skeleton h-24 rounded-xl" />)
-        ) : (gaps as KnowledgeGap[]).length === 0 ? (
-          <div
-            className="glass-card p-10 flex flex-col items-center justify-center gap-3"
-          >
-            <BookOpen size={40} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
-            <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-              No knowledge gaps detected yet. Run an analysis to scan recent tickets.
-            </p>
-            <button
-              onClick={() => analyzeMutation.mutate()}
-              className="btn-primary text-sm px-4 py-2 flex items-center gap-2"
-            >
-              <Zap size={14} /> Scan Now
-            </button>
-          </div>
-        ) : (
-          (gaps as KnowledgeGap[]).map((gap, i) => (
-            <motion.div
-              key={gap.gap_id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.04 }}
-              className="glass-card overflow-hidden"
-            >
-              {/* Gap Header */}
-              <div
-                className="p-4 flex items-start gap-3 cursor-pointer"
-                onClick={() => setExpanded(expanded === gap.gap_id ? null : gap.gap_id)}
-              >
-                <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0"
-                  style={{ background: "var(--bg-elevated)" }}
-                >
-                  {GAP_TYPE_ICON[gap.gap_type] || "📚"}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="font-semibold text-sm" style={{ color: "var(--text-primary)" }}>
-                      {gap.topic}
-                    </h4>
-                    <RiskBadge level={gap.priority} size="sm" />
-                    <span
-                      className="text-xs px-2 py-0.5 rounded-full font-semibold"
+      {/* ── GAPS TAB ──────────────────────────────────────────────── */}
+      {tab === "gaps" && (
+        <>
+          {/* AI Analysis + Filters */}
+          <div className="glass-card p-5">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <Brain size={16} style={{ color: "var(--indigo)" }} />
+                <h3 className="font-jakarta font-bold text-sm" style={{ color: "var(--text-primary)" }}>
+                  AI Knowledge Gap Detector
+                </h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex gap-1">
+                  {(["all", "open", "in_progress", "resolved"] as const).map((f) => (
+                    <button
+                      key={f}
+                      onClick={() => setFilter(f)}
+                      className="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
                       style={{
-                        background: `${STATUS_COLOR[gap.status]}18`,
-                        color: STATUS_COLOR[gap.status],
+                        background: filter === f ? "var(--indigo)" : "var(--bg-elevated)",
+                        color: filter === f ? "white" : "var(--text-secondary)",
                       }}
                     >
-                      {gap.status === "in_progress" ? "In Progress" : capitalize(gap.status)}
-                    </span>
-                  </div>
-                  <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
-                    {capitalize(gap.gap_type.replace("_", " "))} · {gap.frequency} tickets affected
-                  </p>
-                  <p className="text-xs mt-0.5 font-medium" style={{ color: "var(--indigo)" }}>
-                    💡 {gap.suggested_article_title}
-                  </p>
+                      {f === "in_progress" ? "In Progress" : capitalize(f)}
+                    </button>
+                  ))}
                 </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <span
-                    className="font-mono font-bold text-sm px-2 py-0.5 rounded-lg"
-                    style={{ background: "var(--bg-elevated)", color: "var(--amber)" }}
-                  >
-                    ×{gap.frequency}
-                  </span>
-                  {expanded === gap.gap_id ? (
-                    <ChevronUp size={15} style={{ color: "var(--text-muted)" }} />
+                <button
+                  onClick={() => analyzeMutation.mutate()}
+                  disabled={analyzeMutation.isPending}
+                  className="btn-primary text-xs py-2 px-4 flex items-center gap-2"
+                >
+                  {analyzeMutation.isPending ? (
+                    <Loader2 size={12} className="animate-spin" />
                   ) : (
-                    <ChevronDown size={15} style={{ color: "var(--text-muted)" }} />
+                    <Zap size={12} />
                   )}
-                </div>
+                  Run Analysis
+                </button>
               </div>
+            </div>
 
-              {/* Expanded — AI Drafted Article */}
-              <AnimatePresence>
-                {expanded === gap.gap_id && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.25 }}
-                    className="overflow-hidden"
+            <div
+              className="p-3 rounded-xl text-xs flex items-start gap-2"
+              style={{
+                background: "rgba(99,102,241,0.08)",
+                border: "1px solid rgba(99,102,241,0.2)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              <Brain size={13} style={{ color: "var(--indigo)", flexShrink: 0, marginTop: 1 }} />
+              <span>
+                AI scans tickets with accuracy scores below 60% over the last 30 days, identifies recurring topics where
+                agents struggled, and auto-drafts Knowledge Base articles for each gap detected.
+              </span>
+            </div>
+
+            {analyzeResult && (
+              <div
+                className="mt-3 p-3 rounded-xl text-xs font-semibold flex items-center gap-2"
+                style={{
+                  background: analyzeResult.gaps_found > 0 ? "rgba(99,102,241,0.12)" : "rgba(245,158,11,0.1)",
+                  border: `1px solid ${analyzeResult.gaps_found > 0 ? "rgba(99,102,241,0.3)" : "rgba(245,158,11,0.3)"}`,
+                  color: analyzeResult.gaps_found > 0 ? "var(--indigo)" : "var(--amber)",
+                }}
+              >
+                {analyzeResult.gaps_found > 0
+                  ? `Analysis complete — scanned ${analyzeResult.tickets_analyzed} tickets, found ${analyzeResult.gaps_found} new gap${analyzeResult.gaps_found !== 1 ? "s" : ""}`
+                  : `Analysis complete — scanned ${analyzeResult.tickets_analyzed} ticket${analyzeResult.tickets_analyzed !== 1 ? "s" : ""}. No new gaps detected.`}
+              </div>
+            )}
+          </div>
+
+          {/* Gap cards */}
+          <div className="flex flex-col gap-3">
+            {gapsLoading ? (
+              [1, 2, 3].map((i) => <div key={i} className="skeleton h-24 rounded-xl" />)
+            ) : (gaps as KnowledgeGap[]).length === 0 ? (
+              <div className="glass-card p-10 flex flex-col items-center justify-center gap-3">
+                <BookOpen size={40} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
+                <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+                  No knowledge gaps detected yet. Run an analysis to scan recent tickets.
+                </p>
+                <button
+                  onClick={() => analyzeMutation.mutate()}
+                  className="btn-primary text-sm px-4 py-2 flex items-center gap-2"
+                >
+                  <Zap size={14} /> Scan Now
+                </button>
+              </div>
+            ) : (
+              (gaps as KnowledgeGap[]).map((gap, i) => (
+                <motion.div
+                  key={gap.gap_id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.04 }}
+                  className="glass-card overflow-hidden"
+                >
+                  {/* Gap header */}
+                  <div
+                    className="p-4 flex items-start gap-3 cursor-pointer"
+                    onClick={() => setExpanded(expanded === gap.gap_id ? null : gap.gap_id)}
                   >
                     <div
-                      className="p-4 pt-0 flex flex-col gap-3"
-                      style={{ borderTop: "1px solid var(--border)" }}
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0"
+                      style={{ background: "var(--bg-elevated)" }}
                     >
-                      {/* Ticket Evidence */}
-                      {gap.evidence_ticket_ids?.length > 0 && (
-                        <div className="flex gap-2 flex-wrap mt-2">
-                          <span className="text-xs" style={{ color: "var(--text-muted)" }}>Evidence tickets:</span>
-                          {gap.evidence_ticket_ids.slice(0, 5).map((tid) => (
-                            <span
-                              key={tid}
-                              className="font-mono text-xs px-2 py-0.5 rounded"
-                              style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
-                            >
-                              {tid.slice(0, 8)}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* AI Draft Article */}
-                      <div
-                        className="p-4 rounded-xl"
-                        style={{ background: "var(--bg-elevated)", border: "1px solid rgba(99,102,241,0.2)" }}
-                      >
-                        <div className="flex items-center gap-2 mb-3">
-                          <FileText size={13} style={{ color: "var(--indigo)" }} />
-                          <p className="text-xs font-bold" style={{ color: "var(--indigo)" }}>
-                            AI-Drafted KB Article
-                          </p>
-                        </div>
-                        <p
-                          className="font-semibold text-sm mb-2"
-                          style={{ color: "var(--text-primary)" }}
-                        >
-                          {gap.suggested_article_title}
-                        </p>
-                        <p
-                          className="text-xs leading-relaxed"
-                          style={{ color: "var(--text-secondary)", whiteSpace: "pre-line" }}
-                        >
-                          {gap.suggested_article_content?.slice(0, 600)}
-                          {(gap.suggested_article_content?.length || 0) > 600 ? "…" : ""}
-                        </p>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="flex gap-2">
-                        {gap.status === "open" && (
-                          <button
-                            onClick={() => markInProgress.mutate(gap.gap_id)}
-                            disabled={markInProgress.isPending}
-                            className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5"
-                          >
-                            {markInProgress.isPending ? (
-                              <Loader2 size={11} className="animate-spin" />
-                            ) : (
-                              <Clock size={11} />
-                            )}
-                            Start Writing
-                          </button>
-                        )}
-                        {gap.status === "in_progress" && (
-                          <button
-                            onClick={() => markResolved.mutate(gap.gap_id)}
-                            disabled={markResolved.isPending}
-                            className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5"
-                            style={{ background: "var(--emerald)" }}
-                          >
-                            {markResolved.isPending ? (
-                              <Loader2 size={11} className="animate-spin" />
-                            ) : (
-                              <CheckCircle2 size={11} />
-                            )}
-                            Mark Published
-                          </button>
-                        )}
-                        <button className="btn-ghost text-xs py-2 px-4">
-                          Copy Draft
-                        </button>
-                      </div>
+                      {GAP_TYPE_ICON[gap.gap_type] || "📚"}
                     </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </motion.div>
-          ))
-        )}
-      </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-semibold text-sm" style={{ color: "var(--text-primary)" }}>
+                          {gap.topic}
+                        </h4>
+                        <RiskBadge level={gap.priority} size="sm" />
+                        <span
+                          className="text-xs px-2 py-0.5 rounded-full font-semibold"
+                          style={{
+                            background: `${STATUS_COLOR[gap.status]}18`,
+                            color: STATUS_COLOR[gap.status],
+                          }}
+                        >
+                          {gap.status === "in_progress" ? "In Progress" : capitalize(gap.status)}
+                        </span>
+                      </div>
+                      <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                        {capitalize(gap.gap_type.replace(/_/g, " "))} · {gap.frequency} tickets affected
+                      </p>
+                      <p className="text-xs mt-0.5 font-medium" style={{ color: "var(--indigo)" }}>
+                        💡 {gap.suggested_article_title}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <span
+                        className="font-mono font-bold text-sm px-2 py-0.5 rounded-lg"
+                        style={{ background: "var(--bg-elevated)", color: "var(--amber)" }}
+                      >
+                        ×{gap.frequency}
+                      </span>
+                      {expanded === gap.gap_id ? (
+                        <ChevronUp size={15} style={{ color: "var(--text-muted)" }} />
+                      ) : (
+                        <ChevronDown size={15} style={{ color: "var(--text-muted)" }} />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Expanded panel */}
+                  <AnimatePresence>
+                    {expanded === gap.gap_id && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.25 }}
+                        className="overflow-hidden"
+                      >
+                        <div
+                          className="p-4 pt-0 flex flex-col gap-3"
+                          style={{ borderTop: "1px solid var(--border)" }}
+                        >
+                          {/* Publish success banner */}
+                          {publishSuccess === gap.gap_id && (
+                            <div
+                              className="mt-2 p-2.5 rounded-xl text-xs font-semibold flex items-center gap-2"
+                              style={{
+                                background: "rgba(16,185,129,0.12)",
+                                border: "1px solid rgba(16,185,129,0.3)",
+                                color: "var(--emerald)",
+                              }}
+                            >
+                              <CheckCircle2 size={13} />
+                              Article published to Knowledge Base and gap marked as resolved.
+                            </div>
+                          )}
+
+                          {/* Evidence tickets */}
+                          {gap.evidence_ticket_ids?.length > 0 && (
+                            <div className="flex gap-2 flex-wrap mt-2">
+                              <span className="text-xs" style={{ color: "var(--text-muted)" }}>Evidence tickets:</span>
+                              {gap.evidence_ticket_ids.slice(0, 5).map((tid) => (
+                                <span
+                                  key={tid}
+                                  className="font-mono text-xs px-2 py-0.5 rounded"
+                                  style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
+                                >
+                                  {tid.slice(0, 8)}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* AI draft article */}
+                          <div
+                            className="p-4 rounded-xl"
+                            style={{ background: "var(--bg-elevated)", border: "1px solid rgba(99,102,241,0.2)" }}
+                          >
+                            <div className="flex items-center justify-between mb-3">
+                              <div className="flex items-center gap-2">
+                                <FileText size={13} style={{ color: "var(--indigo)" }} />
+                                <p className="text-xs font-bold" style={{ color: "var(--indigo)" }}>
+                                  AI-Drafted KB Article
+                                </p>
+                              </div>
+                            </div>
+                            <p className="font-semibold text-sm mb-2" style={{ color: "var(--text-primary)" }}>
+                              {gap.suggested_article_title}
+                            </p>
+                            <p
+                              className="text-xs leading-relaxed"
+                              style={{ color: "var(--text-secondary)", whiteSpace: "pre-line" }}
+                            >
+                              {gap.suggested_article_content?.slice(0, 600)}
+                              {(gap.suggested_article_content?.length || 0) > 600 ? "…" : ""}
+                            </p>
+                          </div>
+
+                          {/* Action buttons */}
+                          <div className="flex gap-2 flex-wrap">
+                            {gap.status === "open" && (
+                              <button
+                                onClick={() => markInProgress.mutate(gap.gap_id)}
+                                disabled={markInProgress.isPending}
+                                className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5"
+                              >
+                                {markInProgress.isPending ? (
+                                  <Loader2 size={11} className="animate-spin" />
+                                ) : (
+                                  <Clock size={11} />
+                                )}
+                                Start Writing
+                              </button>
+                            )}
+                            {gap.status === "in_progress" && (
+                              <>
+                                <button
+                                  onClick={() => publishMutation.mutate(gap.gap_id)}
+                                  disabled={publishMutation.isPending && publishMutation.variables === gap.gap_id}
+                                  className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5"
+                                  style={{ background: "var(--emerald)" }}
+                                >
+                                  {publishMutation.isPending && publishMutation.variables === gap.gap_id ? (
+                                    <Loader2 size={11} className="animate-spin" />
+                                  ) : (
+                                    <Upload size={11} />
+                                  )}
+                                  Publish to KB
+                                </button>
+                                <button
+                                  onClick={() => markResolved.mutate(gap.gap_id)}
+                                  disabled={markResolved.isPending}
+                                  className="btn-ghost text-xs py-2 px-4 flex items-center gap-1.5"
+                                >
+                                  {markResolved.isPending ? (
+                                    <Loader2 size={11} className="animate-spin" />
+                                  ) : (
+                                    <CheckCircle2 size={11} />
+                                  )}
+                                  Mark Resolved
+                                </button>
+                              </>
+                            )}
+                            {gap.suggested_article_content && (
+                              <button
+                                onClick={() =>
+                                  handleCopy(
+                                    gap.gap_id,
+                                    `# ${gap.suggested_article_title}\n\n${gap.suggested_article_content}`
+                                  )
+                                }
+                                className="btn-ghost text-xs py-2 px-4 flex items-center gap-1.5"
+                                style={copied === gap.gap_id ? { color: "var(--emerald)" } : {}}
+                              >
+                                {copied === gap.gap_id ? (
+                                  <Check size={11} />
+                                ) : (
+                                  <Copy size={11} />
+                                )}
+                                {copied === gap.gap_id ? "Copied!" : "Copy Draft"}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </motion.div>
+              ))
+            )}
+          </div>
+        </>
+      )}
+
+      {/* ── ARTICLES TAB ──────────────────────────────────────────── */}
+      {tab === "articles" && (
+        <div className="flex flex-col gap-4">
+          {/* Search bar */}
+          <div className="glass-card p-4 flex items-center gap-3">
+            <Search size={15} style={{ color: "var(--text-muted)" }} />
+            <input
+              type="text"
+              placeholder="Search articles by keyword..."
+              value={articleSearch}
+              onChange={(e) => setArticleSearch(e.target.value)}
+              className="flex-1 bg-transparent text-sm outline-none"
+              style={{ color: "var(--text-primary)" }}
+            />
+            {articleSearch && (
+              <button
+                onClick={() => setArticleSearch("")}
+                className="text-xs px-2 py-1 rounded-lg"
+                style={{ color: "var(--text-muted)", background: "var(--bg-elevated)" }}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          {/* Article grid */}
+          {articlesLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[1, 2, 3, 4].map((i) => <div key={i} className="skeleton h-36 rounded-xl" />)}
+            </div>
+          ) : (articles as KBArticle[]).length === 0 ? (
+            <div className="glass-card p-10 flex flex-col items-center justify-center gap-3">
+              <BookMarked size={40} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
+              <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+                {articleSearch ? "No articles match your search." : "No published articles yet. Publish from a gap to add articles."}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {(articles as KBArticle[]).map((article, i) => (
+                <motion.div
+                  key={article.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.04 }}
+                  className="glass-card p-4 flex flex-col gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <h4 className="font-semibold text-sm" style={{ color: "var(--text-primary)" }}>
+                        {article.title}
+                      </h4>
+                      {article.category && (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs mt-1 px-2 py-0.5 rounded-full font-medium"
+                          style={{ background: "rgba(99,102,241,0.1)", color: "var(--indigo)" }}
+                        >
+                          <Hash size={10} />
+                          {article.category}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <span
+                        className="font-mono text-xs px-2 py-0.5 rounded-lg"
+                        style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}
+                      >
+                        ×{Math.round(article.times_referenced)} refs
+                      </span>
+                    </div>
+                  </div>
+
+                  <p
+                    className="text-xs leading-relaxed line-clamp-3"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {article.content.slice(0, 200)}{article.content.length > 200 ? "…" : ""}
+                  </p>
+
+                  {article.tags?.length > 0 && (
+                    <div className="flex gap-1.5 flex-wrap">
+                      {article.tags.slice(0, 4).map((tag) => (
+                        <span
+                          key={tag}
+                          className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full"
+                          style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}
+                        >
+                          <Tag size={9} />
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between mt-auto pt-1" style={{ borderTop: "1px solid var(--border)" }}>
+                    <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                      {new Date(article.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                    </span>
+                    <button
+                      onClick={() => handleCopy(article.id, `# ${article.title}\n\n${article.content}`)}
+                      className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg transition-all"
+                      style={{
+                        color: copied === article.id ? "var(--emerald)" : "var(--text-muted)",
+                        background: "var(--bg-elevated)",
+                      }}
+                    >
+                      {copied === article.id ? <Check size={11} /> : <Copy size={11} />}
+                      {copied === article.id ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

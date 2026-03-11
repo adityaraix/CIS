@@ -1,87 +1,50 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { AIProvider } from "@/types";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, AlertTriangle } from "lucide-react";
 
 interface AddModelModalProps {
   onClose: () => void;
-  onSubmit: (data: any) => void;
+  onSubmit: (data: unknown) => void;
   isLoading: boolean;
 }
 
 const PROVIDERS: { value: AIProvider; label: string; description: string; icon: string }[] = [
-  {
-    value: "anthropic",
-    label: "Anthropic Claude",
-    description: "Claude AI models from Anthropic (requires API key)",
-    icon: "🤖",
-  },
-  {
-    value: "openai",
-    label: "OpenAI GPT",
-    description: "GPT models from OpenAI (requires API key)",
-    icon: "⚡",
-  },
-  {
-    value: "groq",
-    label: "Groq Llama",
-    description: "Fast Llama models from Groq (free tier available)",
-    icon: "🔥",
-  },
-  {
-    value: "ollama",
-    label: "Ollama (Local)",
-    description: "Run models locally on your machine (free, no API key needed)",
-    icon: "🦙",
-  },
+  { value: "anthropic", label: "Anthropic Claude", description: "Claude AI models (requires API key)", icon: "🤖" },
+  { value: "openai",    label: "OpenAI GPT",       description: "GPT models (requires API key)",       icon: "⚡" },
+  { value: "groq",      label: "Groq Llama",       description: "Fast Llama models (free tier)",       icon: "🔥" },
+  { value: "ollama",    label: "Ollama (Local)",    description: "Run models locally, no API key",      icon: "🦙" },
 ];
 
 const MODEL_EXAMPLES: Record<AIProvider, { modelId: string; displayName: string }[]> = {
   anthropic: [
     { modelId: "claude-haiku-4-5-20251001", displayName: "Claude Haiku" },
     { modelId: "claude-3-5-sonnet-20241022", displayName: "Claude 3.5 Sonnet" },
-    { modelId: "claude-3-opus-20240229", displayName: "Claude 3 Opus" },
   ],
   openai: [
     { modelId: "gpt-4o-mini", displayName: "GPT-4o Mini" },
     { modelId: "gpt-4-turbo", displayName: "GPT-4 Turbo" },
-    { modelId: "gpt-3.5-turbo", displayName: "GPT-3.5 Turbo" },
   ],
   groq: [
     { modelId: "llama-3.1-8b-instant", displayName: "Llama 3.1 8B" },
     { modelId: "mixtral-8x7b-32768", displayName: "Mixtral 8x7B" },
   ],
   ollama: [
-    // 💬 Chat Models (Fast & Reliable)
-    { modelId: "qwen3:8b", displayName: "Qwen 3 8B (⭐ FASTEST)" },
-    { modelId: "mistral-nemo:latest", displayName: "Mistral Nemo (Balanced)" },
-    { modelId: "llama3.1:8b", displayName: "Llama 3.1 8B (Reliable)" },
-    { modelId: "qwen2.5:14b", displayName: "Qwen 2.5 14B (Best Quality)" },
-    { modelId: "llama2:13b", displayName: "Llama 2 13B (Stable)" },
-    { modelId: "gemma3:4b", displayName: "Gemma 3 4B (Lightweight)" },
-    { modelId: "gpt-oss:20b", displayName: "GPT-OSS 20B (Detailed)" },
-    // 🔬 Reasoning & Coding
-    { modelId: "deepseek-r1:14b", displayName: "DeepSeek R1 14B (Reasoning)" },
-    { modelId: "qwen2.5-coder:14b", displayName: "Qwen 2.5 Coder 14B (Code)" },
-    { modelId: "qwen2.5-coder:latest", displayName: "Qwen 2.5 Coder Latest (Code)" },
-    { modelId: "ishumilin/deepseek-r1-coder-tools:14b", displayName: "DeepSeek R1 Coder Tools (Advanced)" },
-    // 👁️ Vision Models
-    { modelId: "llama3.2-vision:11b", displayName: "Llama 3.2 Vision 11B (Images)" },
-    { modelId: "llama3.2-vision:latest", displayName: "Llama 3.2 Vision Latest (Images)" },
-    { modelId: "qwen2.5vl:7b", displayName: "Qwen 2.5 Vision 7B (Light Vision)" },
-    { modelId: "qwen2.5vl:latest", displayName: "Qwen 2.5 Vision Latest (Light Vision)" },
-    { modelId: "llava:latest", displayName: "LLaVA (Vision Model)" },
-    // 📊 OCR & Embeddings
-    { modelId: "deepseek-ocr:latest", displayName: "DeepSeek OCR (Text Extraction)" },
-    { modelId: "bge-m3:latest", displayName: "BGE-M3 (Embeddings/Search)" },
-    { modelId: "imcurie/bge-large-en-v1.5:latest", displayName: "BGE Large EN (Embeddings)" },
-    // 🔬 Advanced Models
-    { modelId: "MHKetbi/DeepSeek-R1-Distill-Llama-8B-NexaQuant:latest", displayName: "DeepSeek R1 Distill Llama 8B" },
+    { modelId: "qwen3:8b", displayName: "Qwen 3 8B (Fastest)" },
+    { modelId: "mistral-nemo:latest", displayName: "Mistral Nemo" },
+    { modelId: "llama3.1:8b", displayName: "Llama 3.1 8B" },
+    { modelId: "qwen2.5:14b", displayName: "Qwen 2.5 14B" },
+    { modelId: "deepseek-r1:14b", displayName: "DeepSeek R1 14B" },
+    { modelId: "qwen2.5-coder:14b", displayName: "Qwen 2.5 Coder 14B" },
+    { modelId: "llama3.2-vision:11b", displayName: "Llama 3.2 Vision" },
+    { modelId: "bge-m3:latest", displayName: "BGE-M3 (Embeddings)" },
   ],
 };
 
 export default function AddModelModal({ onClose, onSubmit, isLoading }: AddModelModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [provider, setProvider] = useState<AIProvider>("anthropic");
   const [displayName, setDisplayName] = useState("");
   const [modelId, setModelId] = useState("");
@@ -90,81 +53,123 @@ export default function AddModelModal({ onClose, onSubmit, isLoading }: AddModel
   const [temperature, setTemperature] = useState(0.3);
   const [maxTokens, setMaxTokens] = useState(2000);
   const [timeoutSeconds, setTimeoutSeconds] = useState(30);
+  const [validationError, setValidationError] = useState("");
 
-  // Update timeout based on provider (Ollama needs more time)
+  // Mount guard for SSR + lock body scroll
   useEffect(() => {
-    if (provider === "ollama") {
-      setTimeoutSeconds(60);
-    } else {
-      setTimeoutSeconds(30);
-    }
+    setMounted(true);
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
+  }, []);
+
+  // Escape to close
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [onClose]);
+
+  useEffect(() => {
+    setTimeoutSeconds(provider === "ollama" ? 60 : 30);
   }, [provider]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setValidationError("");
     if (!displayName || !modelId) {
-      alert("Please fill in all required fields");
+      setValidationError("Display name and model ID are required.");
       return;
     }
-
-    // For Ollama, endpoint is required
     if (provider === "ollama" && !apiKey) {
-      alert("⚠️ For Ollama models, you MUST provide the endpoint URL (e.g., http://10.5.0.15:11434).\n\nWithout it, the system will default to localhost:11434 and won't find your model.");
+      setValidationError("For Ollama, you must provide the endpoint URL (e.g., http://10.5.0.15:11434).");
       return;
     }
-
-    onSubmit({
-      provider,
-      display_name: displayName,
-      model_id: modelId,
-      api_key: apiKey || null,
-      priority,
-      temperature,
-      max_tokens: maxTokens,
-      timeout_seconds: timeoutSeconds,
-      is_active: true,
-    });
+    onSubmit({ provider, display_name: displayName, model_id: modelId, api_key: apiKey || null, priority, temperature, max_tokens: maxTokens, timeout_seconds: timeoutSeconds, is_active: true });
   };
 
   const examples = MODEL_EXAMPLES[provider];
 
-  return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-slate-700">
+  if (!mounted) return null;
+
+  return createPortal(
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 9999,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "1rem",
+        background: "rgba(0,0,0,0.7)",
+        backdropFilter: "blur(8px)",
+        WebkitBackdropFilter: "blur(8px)",
+      }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        className="glass-card flex flex-col"
+        style={{
+          width: "100%",
+          maxWidth: "560px",
+          maxHeight: "calc(100vh - 2rem)",
+          overflowY: "auto",
+          boxShadow: "0 24px 80px rgba(0,0,0,0.6)",
+        }}
+      >
         {/* Header */}
-        <div className="sticky top-0 bg-gradient-to-r from-slate-800 to-slate-900 border-b border-slate-700 p-6 flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-white">Add New AI Model</h2>
+        <div
+          className="flex items-center justify-between p-5 flex-shrink-0"
+          style={{ borderBottom: "1px solid var(--border)" }}
+        >
+          <h2 className="font-jakarta font-bold text-sm" style={{ color: "var(--text-primary)" }}>
+            Add AI Model
+          </h2>
           <button
             onClick={onClose}
-            className="p-1 hover:bg-slate-700 rounded transition-colors"
+            className="w-7 h-7 rounded-lg flex items-center justify-center transition-all"
+            style={{ background: "var(--bg-elevated)", border: "1px solid var(--border)", color: "var(--text-muted)" }}
           >
-            <X className="w-6 h-6 text-slate-400 hover:text-white" />
+            <X size={14} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-6 bg-slate-800/50">
-          {/* Provider Selection */}
+        <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-5">
+          {/* Validation error */}
+          {validationError && (
+            <div
+              className="flex items-start gap-2 p-3 rounded-xl text-xs"
+              style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)", color: "var(--crimson)" }}
+            >
+              <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+              {validationError}
+            </div>
+          )}
+
+          {/* Provider */}
           <div>
-            <label className="block text-sm font-semibold text-slate-100 mb-3">
-              AI Provider *
+            <label className="text-xs font-semibold mb-2 block" style={{ color: "var(--text-secondary)" }}>
+              Provider *
             </label>
-            <div className="grid grid-cols-2 md:grid-cols-1 gap-3">
+            <div className="grid grid-cols-2 gap-2">
               {PROVIDERS.map((p) => (
                 <button
                   key={p.value}
                   type="button"
                   onClick={() => setProvider(p.value)}
-                  className={`p-4 rounded-lg border-2 text-left transition-all ${
-                    provider === p.value
-                      ? "border-blue-500 bg-blue-900/30 shadow-lg shadow-blue-500/20"
-                      : "border-slate-600 hover:border-blue-400 hover:bg-slate-700/50"
-                  }`}
+                  className="p-3 rounded-xl text-left transition-all"
+                  style={{
+                    background: provider === p.value ? "rgba(99,102,241,0.1)" : "var(--bg-elevated)",
+                    border: `1px solid ${provider === p.value ? "rgba(99,102,241,0.4)" : "var(--border)"}`,
+                  }}
                 >
-                  <div className="flex items-start gap-3">
-                    <span className="text-3xl">{p.icon}</span>
-                    <div className="flex-1">
-                      <div className="font-semibold text-white">{p.label}</div>
-                      <div className="text-xs text-slate-400 mt-1">{p.description}</div>
+                  <div className="flex items-start gap-2">
+                    <span className="text-lg leading-none">{p.icon}</span>
+                    <div>
+                      <p className="text-xs font-semibold" style={{ color: provider === p.value ? "var(--indigo)" : "var(--text-primary)" }}>
+                        {p.label}
+                      </p>
+                      <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>{p.description}</p>
                     </div>
                   </div>
                 </button>
@@ -172,9 +177,20 @@ export default function AddModelModal({ onClose, onSubmit, isLoading }: AddModel
             </div>
           </div>
 
-          {/* Display Name */}
+          {/* Ollama warning */}
+          {provider === "ollama" && (
+            <div
+              className="flex items-start gap-2 p-3 rounded-xl text-xs"
+              style={{ background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.25)", color: "var(--amber)" }}
+            >
+              <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>Endpoint URL is required for Ollama. Defaults to localhost if omitted.</span>
+            </div>
+          )}
+
+          {/* Display name */}
           <div>
-            <label className="block text-sm font-semibold text-slate-100 mb-1">
+            <label className="text-xs font-semibold mb-1.5 block" style={{ color: "var(--text-secondary)" }}>
               Display Name *
             </label>
             <input
@@ -182,13 +198,13 @@ export default function AddModelModal({ onClose, onSubmit, isLoading }: AddModel
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="e.g., Claude Haiku"
-              className="w-full px-4 py-2 border border-slate-600 rounded-lg bg-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+              className="nx-input text-sm"
             />
           </div>
 
           {/* Model ID */}
           <div>
-            <label className="block text-sm font-semibold text-slate-100 mb-1">
+            <label className="text-xs font-semibold mb-1.5 block" style={{ color: "var(--text-secondary)" }}>
               Model ID *
             </label>
             <input
@@ -196,147 +212,87 @@ export default function AddModelModal({ onClose, onSubmit, isLoading }: AddModel
               value={modelId}
               onChange={(e) => setModelId(e.target.value)}
               placeholder="e.g., gpt-4o-mini"
-              className="w-full px-4 py-2 border border-slate-600 rounded-lg bg-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+              className="nx-input text-sm"
             />
             {examples.length > 0 && (
-              <div className="mt-2 text-xs">
-                <span className="text-slate-400">Examples: </span>
-                <div className="flex flex-wrap gap-2 mt-1">
-                  {examples.map((ex) => (
-                    <button
-                      key={ex.modelId}
-                      type="button"
-                      onClick={() => {
-                        setModelId(ex.modelId);
-                        setDisplayName(ex.displayName);
-                      }}
-                      className="px-2 py-1 bg-slate-700 hover:bg-slate-600 rounded text-slate-200 transition-colors border border-slate-600 hover:border-slate-500"
-                    >
-                      {ex.displayName}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {examples.map((ex) => (
+                  <button
+                    key={ex.modelId}
+                    type="button"
+                    onClick={() => { setModelId(ex.modelId); setDisplayName(ex.displayName); }}
+                    className="text-xs px-2 py-1 rounded-lg transition-all"
+                    style={{ background: "var(--bg-elevated)", border: "1px solid var(--border)", color: "var(--text-secondary)" }}
+                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(99,102,241,0.3)"; e.currentTarget.style.color = "var(--text-primary)"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border)"; e.currentTarget.style.color = "var(--text-secondary)"; }}
+                  >
+                    {ex.displayName}
+                  </button>
+                ))}
               </div>
             )}
           </div>
 
-          {/* API Key / Endpoint */}
+          {/* API key / endpoint */}
           <div>
-            {provider === "ollama" && (
-              <div className="mb-4 p-3 bg-amber-900/30 border border-amber-500/50 rounded-lg">
-                <p className="text-xs text-amber-200">
-                  <strong>⚠️ Important:</strong> Ollama endpoint is <strong>REQUIRED</strong>. If your Ollama server is on a different machine or port, you MUST provide the endpoint URL. Otherwise, it will default to localhost:11434 and fail to find your models.
-                </p>
-              </div>
-            )}
-            <label className="block text-sm font-semibold text-slate-100 mb-1">
-              {provider === "ollama" ? "Endpoint *" : "API Key (optional)"}
+            <label className="text-xs font-semibold mb-1.5 block" style={{ color: "var(--text-secondary)" }}>
+              {provider === "ollama" ? "Endpoint URL *" : "API Key (optional)"}
             </label>
             <input
               type={provider === "ollama" ? "text" : "password"}
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder={
-                provider === "ollama"
-                  ? "e.g., http://10.5.0.15:11434"
-                  : "Leave empty to use environment variable"
-              }
-              className="w-full px-4 py-2 border border-slate-600 rounded-lg bg-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+              placeholder={provider === "ollama" ? "http://10.5.0.15:11434" : "Leave empty to use environment variable"}
+              className="nx-input text-sm"
             />
-            <p className="text-xs text-slate-400 mt-1">
-              {provider === "ollama"
-                ? "Format: http://[HOST]:[PORT] (e.g., http://192.168.1.100:11434 or http://10.5.0.15:11434)"
-                : "If left empty, the system will use the API key from environment variables."}
-            </p>
+            {provider !== "ollama" && (
+              <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                Leave empty to use the key from your .env file.
+              </p>
+            )}
           </div>
 
-          {/* Model Parameters */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-slate-100 mb-1">
-                Priority
-              </label>
-              <input
-                type="number"
-                value={priority}
-                onChange={(e) => setPriority(parseInt(e.target.value))}
-                min="1"
-                max="10"
-                className="w-full px-4 py-2 border border-slate-600 rounded-lg bg-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
-              />
-              <p className="text-xs text-slate-400 mt-1">1 = primary, higher = fallback</p>
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold text-slate-100 mb-1">
-                Temperature
-              </label>
-              <input
-                type="number"
-                value={temperature}
-                onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                min="0"
-                max="2"
-                step="0.1"
-                className="w-full px-4 py-2 border border-slate-600 rounded-lg bg-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold text-slate-100 mb-1">
-                Max Tokens
-              </label>
-              <input
-                type="number"
-                value={maxTokens}
-                onChange={(e) => setMaxTokens(parseInt(e.target.value))}
-                min="100"
-                max="32000"
-                className="w-full px-4 py-2 border border-slate-600 rounded-lg bg-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-semibold text-slate-100 mb-1">
-                Timeout (seconds)
-              </label>
-              <input
-                type="number"
-                value={timeoutSeconds}
-                onChange={(e) => setTimeoutSeconds(parseInt(e.target.value))}
-                min="5"
-                max="300"
-                className="w-full px-4 py-2 border border-slate-600 rounded-lg bg-slate-700 text-white placeholder-slate-500 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
-              />
-            </div>
+          {/* Params grid */}
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              { label: "Priority", key: "priority", value: priority, min: 1, max: 10, step: 1, hint: "1 = primary, higher = fallback", setter: (v: number) => setPriority(v) },
+              { label: "Temperature", key: "temperature", value: temperature, min: 0, max: 2, step: 0.1, hint: "", setter: (v: number) => setTemperature(v) },
+              { label: "Max Tokens", key: "maxTokens", value: maxTokens, min: 100, max: 32000, step: 100, hint: "", setter: (v: number) => setMaxTokens(v) },
+              { label: "Timeout (seconds)", key: "timeout", value: timeoutSeconds, min: 5, max: 300, step: 5, hint: "Ollama needs 60+", setter: (v: number) => setTimeoutSeconds(v) },
+            ].map(({ label, key, value, min, max, step, hint, setter }) => (
+              <div key={key}>
+                <label className="text-xs font-semibold mb-1.5 block" style={{ color: "var(--text-secondary)" }}>
+                  {label}
+                </label>
+                <input
+                  type="number"
+                  value={value}
+                  onChange={(e) => setter(parseFloat(e.target.value))}
+                  min={min} max={max} step={step}
+                  className="nx-input text-sm"
+                />
+                {hint && <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{hint}</p>}
+              </div>
+            ))}
           </div>
 
           {/* Actions */}
-          <div className="flex gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 px-4 py-2 border border-slate-600 rounded-lg hover:bg-slate-700 font-medium transition-colors text-slate-200 hover:text-white"
-            >
+          <div className="flex gap-2 pt-1">
+            <button type="button" onClick={onClose} className="btn-ghost text-xs py-2 px-4 flex-1">
               Cancel
             </button>
             <button
               type="submit"
               disabled={isLoading}
-              className="flex-1 px-4 py-2 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-lg hover:from-blue-700 hover:to-blue-800 disabled:opacity-50 font-medium flex items-center justify-center gap-2 transition-colors"
+              className="btn-primary text-xs py-2 px-4 flex-1 flex items-center justify-center gap-1.5"
             >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Creating...
-                </>
-              ) : (
-                "Create Model"
-              )}
+              {isLoading && <Loader2 size={12} className="animate-spin" />}
+              {isLoading ? "Creating..." : "Create Model"}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

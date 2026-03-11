@@ -129,6 +129,21 @@ export const knowledgeApi = {
   getGap: (id: string) => api.get(`/knowledge/gaps/${id}`),
   markInProgress: (id: string) => api.post(`/knowledge/gaps/${id}/in-progress`),
   markResolved: (id: string) => api.post(`/knowledge/gaps/${id}/resolved`),
+  publishFromGap: (gapId: string) => api.post(`/knowledge/articles/from-gap/${gapId}`),
+  listArticles: (activeOnly = true) => api.get("/knowledge/articles", { params: { active_only: activeOnly } }),
+  searchArticles: (q: string) => api.get("/knowledge/articles/search", { params: { q } }),
+};
+
+// ── Compliance ─────────────────────────────────────────
+export const complianceApi = {
+  listFlags: (params?: { severity?: string; flag_type?: string; unresolved_only?: boolean }) =>
+    api.get("/compliance/flags", { params }),
+  getFlag: (id: string) => api.get(`/compliance/flags/${id}`),
+  resolveFlag: (id: string, notes: string) =>
+    api.patch(`/compliance/flags/${id}/resolve`, { resolution_notes: notes }),
+  reopenFlag: (id: string) => api.patch(`/compliance/flags/${id}/reopen`),
+  getStats: (days = 30) => api.get("/compliance/stats", { params: { days } }),
+  getReport: () => api.get("/compliance/report"),
 };
 
 // ── Copilot ───────────────────────────────────────────
