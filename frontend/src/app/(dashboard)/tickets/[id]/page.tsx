@@ -116,6 +116,7 @@ export default function TicketDetailPage() {
   const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
   const [expandedCriterion, setExpandedCriterion] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [assignedAgent, setAssignedAgent] = useState<{ id: string; name: string } | null>(null);
 
   const { data: ticket, isLoading } = useQuery({
     queryKey: ["ticket", id],
@@ -147,7 +148,13 @@ export default function TicketDetailPage() {
 
   const routingMutation = useMutation({
     mutationFn: () => ticketsApi.autoAssign(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ticket", id] }),
+    onSuccess: (res) => {
+      const data = res.data as { assigned_agent_id: string; agent_name: string };
+      setAssignedAgent({ id: data.assigned_agent_id, name: data.agent_name });
+      setSuccessMessage(`Assigned to ${data.agent_name}`);
+      setTimeout(() => setSuccessMessage(null), 3000);
+      queryClient.invalidateQueries({ queryKey: ["ticket", id] });
+    },
   });
 
   const sendMutation = useMutation({
@@ -502,7 +509,7 @@ export default function TicketDetailPage() {
             {[
               { label: "Customer", value: ticket.customer_name, icon: <User size={12} /> },
               { label: "Email", value: ticket.customer_email, icon: <MessageSquare size={12} /> },
-              { label: "Agent", value: ticket.agent_name || "Unassigned", icon: <Tag size={12} /> },
+              { label: "Agent", value: assignedAgent?.name || ticket.agent_name || "Unassigned", icon: <Tag size={12} />, highlight: !!assignedAgent },
               { label: "Channel", value: capitalize(ticket.channel), icon: <Tag size={12} /> },
               { label: "Created", value: formatDate(ticket.created_at), icon: <Clock size={12} /> },
               {
@@ -514,16 +521,20 @@ export default function TicketDetailPage() {
             ].map((d, i) => (
               <div
                 key={i}
-                className="flex items-center gap-2 py-2"
-                style={{ borderBottom: i < 5 ? "1px solid var(--border)" : "none" }}
+                className="flex items-center gap-2 py-2.5 px-2 rounded-lg transition-colors"
+                style={{
+                  borderBottom: i < 5 ? "1px solid var(--border)" : "none",
+                  background: (d as { highlight?: boolean }).highlight ? "rgba(16,185,129,0.08)" : "transparent",
+                }}
               >
                 <span style={{ color: "var(--text-muted)" }}>{d.icon}</span>
-                <span className="text-xs" style={{ color: "var(--text-muted)", width: 60, flexShrink: 0 }}>
+                <span className="text-xs font-semibold" style={{ color: "var(--text-muted)", width: 65, flexShrink: 0 }}>
                   {d.label}
                 </span>
                 <span
-                  className="text-xs font-medium flex-1"
+                  className="text-xs font-medium flex-1 truncate"
                   style={{ color: (d as { critical?: boolean }).critical ? "var(--crimson)" : "var(--text-primary)" }}
+                  title={d.value}
                 >
                   {d.value}
                 </span>

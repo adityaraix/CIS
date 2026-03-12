@@ -107,10 +107,48 @@ async def get_ticket(
     current_user: User = Depends(get_current_user),
 ):
     """Get ticket by ID."""
-    ticket = await db.get(Ticket, ticket_id)
+    from sqlalchemy.orm import selectinload
+    from sqlalchemy import select
+    
+    stmt = select(Ticket).where(Ticket.id == ticket_id).options(
+        selectinload(Ticket.customer),
+        selectinload(Ticket.assigned_agent)
+    )
+    result = await db.execute(stmt)
+    ticket = result.scalar_one_or_none()
+    
     if not ticket:
         raise HTTPException(status_code=404, detail="Ticket not found")
-    return ticket
+    
+    # Create response dict with all fields
+    ticket_dict = {
+        "id": ticket.id,
+        "ticket_number": ticket.ticket_number,
+        "subject": ticket.subject,
+        "description": ticket.description,
+        "channel": ticket.channel,
+        "status": ticket.status,
+        "priority": ticket.priority,
+        "customer_id": ticket.customer_id,
+        "customer_name": ticket.customer.full_name if ticket.customer else None,
+        "customer_email": ticket.customer_email or (ticket.customer.email if ticket.customer else None),
+        "agent_id": ticket.agent_id,
+        "agent_name": ticket.assigned_agent.full_name if ticket.assigned_agent else None,
+        "detected_intent": ticket.detected_intent,
+        "escalation_risk": ticket.escalation_risk,
+        "is_repeat_issue": ticket.is_repeat_issue,
+        "is_high_value_customer": ticket.is_high_value_customer,
+        "sla_breach_risk": ticket.sla_breach_risk,
+        "tags": ticket.tags or [],
+        "sla_deadline": ticket.sla_deadline,
+        "sla_breach_at": ticket.sla_deadline,
+        "first_response_at": ticket.first_response_at,
+        "resolved_at": ticket.resolved_at,
+        "created_at": ticket.created_at,
+        "updated_at": ticket.updated_at,
+    }
+    
+    return TicketResponse(**ticket_dict)
 
 
 @router.patch("/{ticket_id}", response_model=TicketResponse)
