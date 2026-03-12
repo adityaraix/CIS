@@ -2,7 +2,7 @@
 Ticket schemas for API input/output.
 """
 
-from typing import Optional, List, Dict, Any
+from typing import Optional, List
 from uuid import UUID
 from datetime import datetime
 from pydantic import BaseModel
@@ -54,16 +54,20 @@ class TicketResponse(BaseModel):
     status: TicketStatus
     priority: TicketPriority
     customer_id: UUID
-    agent_id: Optional[UUID]
-    detected_intent: Optional[CustomerIntent]
-    escalation_risk: Optional[float]
-    is_repeat_issue: bool
-    is_high_value_customer: bool
-    sla_breach_risk: Optional[float]
-    tags: List[str]
-    sla_deadline: Optional[datetime]
-    first_response_at: Optional[datetime]
-    resolved_at: Optional[datetime]
+    customer_name: Optional[str] = None
+    customer_email: Optional[str] = None
+    agent_id: Optional[UUID] = None
+    agent_name: Optional[str] = None
+    detected_intent: Optional[CustomerIntent] = None
+    escalation_risk: Optional[float] = None
+    is_repeat_issue: bool = False
+    is_high_value_customer: bool = False
+    sla_breach_risk: Optional[float] = None
+    tags: List[str] = []
+    sla_deadline: Optional[datetime] = None
+    sla_breach_at: Optional[datetime] = None
+    first_response_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
 

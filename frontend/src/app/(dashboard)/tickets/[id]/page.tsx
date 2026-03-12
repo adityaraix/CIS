@@ -115,6 +115,8 @@ export default function TicketDetailPage() {
   const [copied, setCopied] = useState(false);
   const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
   const [expandedCriterion, setExpandedCriterion] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [assignedAgent, setAssignedAgent] = useState<{ id: string; name: string } | null>(null);
 
   const { data: ticket, isLoading } = useQuery({
     queryKey: ["ticket", id],
@@ -146,7 +148,29 @@ export default function TicketDetailPage() {
 
   const routingMutation = useMutation({
     mutationFn: () => ticketsApi.autoAssign(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ticket", id] }),
+    onSuccess: (res) => {
+      const data = res.data as { assigned_agent_id: string; agent_name: string };
+      setAssignedAgent({ id: data.assigned_agent_id, name: data.agent_name });
+      setSuccessMessage(`Assigned to ${data.agent_name}`);
+      setTimeout(() => setSuccessMessage(null), 3000);
+      queryClient.invalidateQueries({ queryKey: ["ticket", id] });
+    },
+  });
+
+  const sendMutation = useMutation({
+    mutationFn: () =>
+      ticketsApi.addMessage(id, {
+        sender_type: "agent",
+        content: draftReply,
+        is_internal_note: false,
+      }),
+    onSuccess: () => {
+      setDraftReply("");
+      setDraftMeta(null);
+      setSuccessMessage(`Sent response successfully`);
+      setTimeout(() => setSuccessMessage(null), 3000);
+      queryClient.invalidateQueries({ queryKey: ["ticket-messages", id] });
+    },
   });
 
   if (isLoading) {
@@ -180,6 +204,22 @@ export default function TicketDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Success Toast */}
+      <AnimatePresence>
+        {successMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-3 rounded-lg"
+            style={{ background: "rgba(16,185,129,0.95)", color: "white", backdropFilter: "blur(8px)" }}
+          >
+            <CheckCircle2 size={16} />
+            <span className="text-sm font-medium">{successMessage}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Back + Header */}
       <div className="flex items-start gap-4">
         <button
@@ -439,8 +479,17 @@ export default function TicketDetailPage() {
                       >
                         Clear
                       </button>
-                      <button className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 ml-auto">
-                        <Send size={11} /> Send Reply
+                      <button
+                        onClick={() => sendMutation.mutate()}
+                        disabled={sendMutation.isPending || !draftReply.trim()}
+                        className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 ml-auto"
+                      >
+                        {sendMutation.isPending ? (
+                          <Loader2 size={11} className="animate-spin" />
+                        ) : (
+                          <Send size={11} />
+                        )}
+                        {sendMutation.isPending ? "Sending..." : "Send Reply"}
                       </button>
                     </motion.div>
                   )}
@@ -460,7 +509,7 @@ export default function TicketDetailPage() {
             {[
               { label: "Customer", value: ticket.customer_name, icon: <User size={12} /> },
               { label: "Email", value: ticket.customer_email, icon: <MessageSquare size={12} /> },
-              { label: "Agent", value: ticket.agent_name || "Unassigned", icon: <Tag size={12} /> },
+              { label: "Agent", value: assignedAgent?.name || ticket.agent_name || "Unassigned", icon: <Tag size={12} />, highlight: !!assignedAgent },
               { label: "Channel", value: capitalize(ticket.channel), icon: <Tag size={12} /> },
               { label: "Created", value: formatDate(ticket.created_at), icon: <Clock size={12} /> },
               {
@@ -472,16 +521,20 @@ export default function TicketDetailPage() {
             ].map((d, i) => (
               <div
                 key={i}
-                className="flex items-center gap-2 py-2"
-                style={{ borderBottom: i < 5 ? "1px solid var(--border)" : "none" }}
+                className="flex items-center gap-2 py-2.5 px-2 rounded-lg transition-colors"
+                style={{
+                  borderBottom: i < 5 ? "1px solid var(--border)" : "none",
+                  background: (d as { highlight?: boolean }).highlight ? "rgba(16,185,129,0.08)" : "transparent",
+                }}
               >
                 <span style={{ color: "var(--text-muted)" }}>{d.icon}</span>
-                <span className="text-xs" style={{ color: "var(--text-muted)", width: 60, flexShrink: 0 }}>
+                <span className="text-xs font-semibold" style={{ color: "var(--text-muted)", width: 65, flexShrink: 0 }}>
                   {d.label}
                 </span>
                 <span
-                  className="text-xs font-medium flex-1"
+                  className="text-xs font-medium flex-1 truncate"
                   style={{ color: (d as { critical?: boolean }).critical ? "var(--crimson)" : "var(--text-primary)" }}
+                  title={d.value}
                 >
                   {d.value}
                 </span>
