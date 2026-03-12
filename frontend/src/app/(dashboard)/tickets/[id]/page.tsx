@@ -115,6 +115,7 @@ export default function TicketDetailPage() {
   const [copied, setCopied] = useState(false);
   const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
   const [expandedCriterion, setExpandedCriterion] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const { data: ticket, isLoading } = useQuery({
     queryKey: ["ticket", id],
@@ -149,6 +150,22 @@ export default function TicketDetailPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ticket", id] }),
   });
 
+  const sendMutation = useMutation({
+    mutationFn: () =>
+      ticketsApi.addMessage(id, {
+        sender_type: "agent",
+        content: draftReply,
+        is_internal_note: false,
+      }),
+    onSuccess: () => {
+      setDraftReply("");
+      setDraftMeta(null);
+      setSuccessMessage(`Sent response successfully`);
+      setTimeout(() => setSuccessMessage(null), 3000);
+      queryClient.invalidateQueries({ queryKey: ["ticket-messages", id] });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="flex flex-col gap-4">
@@ -180,6 +197,22 @@ export default function TicketDetailPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Success Toast */}
+      <AnimatePresence>
+        {successMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-3 rounded-lg"
+            style={{ background: "rgba(16,185,129,0.95)", color: "white", backdropFilter: "blur(8px)" }}
+          >
+            <CheckCircle2 size={16} />
+            <span className="text-sm font-medium">{successMessage}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Back + Header */}
       <div className="flex items-start gap-4">
         <button
@@ -439,8 +472,17 @@ export default function TicketDetailPage() {
                       >
                         Clear
                       </button>
-                      <button className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 ml-auto">
-                        <Send size={11} /> Send Reply
+                      <button
+                        onClick={() => sendMutation.mutate()}
+                        disabled={sendMutation.isPending || !draftReply.trim()}
+                        className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 ml-auto"
+                      >
+                        {sendMutation.isPending ? (
+                          <Loader2 size={11} className="animate-spin" />
+                        ) : (
+                          <Send size={11} />
+                        )}
+                        {sendMutation.isPending ? "Sending..." : "Send Reply"}
                       </button>
                     </motion.div>
                   )}
