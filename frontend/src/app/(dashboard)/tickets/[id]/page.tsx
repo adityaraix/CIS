@@ -8,6 +8,7 @@ import {
   ArrowLeft, Zap, Clock, User, Tag, AlertCircle, CheckCircle2,
   MessageSquare, Shield, Loader2, Brain, ChevronDown,
   ChevronUp, Send, Copy, Sparkles, ThumbsUp, ThumbsDown, Info,
+  Lightbulb, Target, Wand2,
 } from "lucide-react";
 import { ticketsApi, copilotApi } from "@/lib/api";
 import { RiskBadge } from "@/components/shared/RiskBadge";
@@ -117,6 +118,8 @@ export default function TicketDetailPage() {
   const [expandedCriterion, setExpandedCriterion] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [assignedAgent, setAssignedAgent] = useState<{ id: string; name: string } | null>(null);
+  const [detectedIntent, setDetectedIntent] = useState<string | null>(null);
+  const [intentAnalysis, setIntentAnalysis] = useState<{ primary_intent?: string; escalation_risk?: number; is_repeat_issue?: boolean; sla_breach_risk?: number; tags?: string[] } | null>(null);
 
   const { data: ticket, isLoading } = useQuery({
     queryKey: ["ticket", id],
@@ -153,6 +156,21 @@ export default function TicketDetailPage() {
       setAssignedAgent({ id: data.assigned_agent_id, name: data.agent_name });
       setSuccessMessage(`Assigned to ${data.agent_name}`);
       setTimeout(() => setSuccessMessage(null), 3000);
+      queryClient.invalidateQueries({ queryKey: ["ticket", id] });
+    },
+  });
+
+  const detectIntentMutation = useMutation({
+    mutationFn: () => ticketsApi.detectIntent(id),
+    onSuccess: (res) => {
+      const data = res.data as { primary_intent?: string; escalation_risk?: number; is_repeat_issue?: boolean; sla_breach_risk?: number; tags?: string[] };
+      const intent = data.primary_intent || "";
+      if (intent) {
+        setDetectedIntent(intent);
+        setIntentAnalysis(data);
+        setSuccessMessage(`Intent detected: ${capitalize(intent)}`);
+        setTimeout(() => setSuccessMessage(null), 3000);
+      }
       queryClient.invalidateQueries({ queryKey: ["ticket", id] });
     },
   });
@@ -270,6 +288,18 @@ export default function TicketDetailPage() {
             AI Audit
           </button>
           <button
+            onClick={() => detectIntentMutation.mutate()}
+            disabled={detectIntentMutation.isPending}
+            className="btn-ghost text-xs py-2 px-3 flex items-center gap-1.5"
+          >
+            {detectIntentMutation.isPending ? (
+              <Loader2 size={11} className="animate-spin" />
+            ) : (
+              <Zap size={11} />
+            )}
+            Detect Intent
+          </button>
+          <button
             onClick={() => routingMutation.mutate()}
             disabled={routingMutation.isPending}
             className="btn-ghost text-xs py-2 px-3 flex items-center gap-1.5"
@@ -297,10 +327,168 @@ export default function TicketDetailPage() {
                 style={{ background: "rgba(99,102,241,0.1)", color: "var(--indigo)" }}
               >
                 <Brain size={11} />
-                <span>AI Intent: <strong>{capitalize(ticket.intent)}</strong></span>
+                <span>AI Intent: <strong>{capitalize(detectedIntent || ticket.intent)}</strong></span>
+              </div>
+            )}
+            {!ticket.intent && detectedIntent && (
+              <div
+                className="mt-3 flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg w-fit"
+                style={{ background: "rgba(99,102,241,0.1)", color: "var(--indigo)" }}
+              >
+                <Brain size={11} />
+                <span>AI Intent: <strong>{capitalize(detectedIntent)}</strong></span>
               </div>
             )}
           </div>
+
+          {/* Intent Analysis Card */}
+          <AnimatePresence>
+            {intentAnalysis && (
+              <motion.div
+                initial={{ opacity: 0, y: 12, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -12, scale: 0.95 }}
+                transition={{ duration: 0.4, type: "spring", stiffness: 300, damping: 30 }}
+                className="glass-card p-5 relative overflow-hidden"
+                style={{ border: "1px solid rgba(99,102,241,0.3)", background: "linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(168,85,247,0.05) 100%)" }}
+              >
+                {/* Animated background gradient */}
+                <div
+                  className="absolute inset-0 opacity-30"
+                  style={{
+                    background: "radial-gradient(circle at 20% 50%, rgba(99,102,241,0.2) 0%, transparent 50%)",
+                    animation: "pulse 4s ease-in-out infinite",
+                  }}
+                />
+
+                <div className="relative z-10">
+                  {/* Header */}
+                  <div className="flex items-center gap-2 mb-4">
+                    <div className="p-2 rounded-lg" style={{ background: "rgba(99,102,241,0.15)" }}>
+                      <Target size={16} style={{ color: "var(--indigo)" }} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                        CUSTOMER INTENT ANALYSIS
+                      </p>
+                      <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+                        AI-powered intent detection
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Main Intent Display */}
+                  <div className="mb-4 p-4 rounded-xl" style={{ background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.2)" }}>
+                    <div className="flex items-center gap-3">
+                      <div className="p-3 rounded-lg" style={{ background: "var(--indigo)", color: "white" }}>
+                        <Wand2 size={20} />
+                      </div>
+                      <div className="flex-1">
+                        <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                          PRIMARY INTENT
+                        </p>
+                        <p className="text-lg font-bold mt-1" style={{ color: "var(--indigo)" }}>
+                          {capitalize(intentAnalysis.primary_intent || "Unknown")}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Risk Indicators Grid */}
+                  <div className="grid grid-cols-2 gap-3 mb-4">
+                    {/* Escalation Risk */}
+                    <div className="p-3 rounded-lg" style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)" }}>
+                      <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                        ESCALATION RISK
+                      </p>
+                      <div className="flex items-center gap-2 mt-2">
+                        <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                          <motion.div
+                            className="h-full rounded-full"
+                            initial={{ width: 0 }}
+                            animate={{ width: `${((intentAnalysis.escalation_risk || 0) * 100)}%` }}
+                            transition={{ duration: 0.8, delay: 0.2 }}
+                            style={{ background: "var(--crimson)" }}
+                          />
+                        </div>
+                        <span className="text-sm font-bold" style={{ color: "var(--crimson)", minWidth: 32 }}>
+                          {Math.round((intentAnalysis.escalation_risk || 0) * 100)}%
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* SLA Breach Risk */}
+                    <div className="p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.2)" }}>
+                      <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                        SLA BREACH RISK
+                      </p>
+                      <div className="flex items-center gap-2 mt-2">
+                        <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                          <motion.div
+                            className="h-full rounded-full"
+                            initial={{ width: 0 }}
+                            animate={{ width: `${((intentAnalysis.sla_breach_risk || 0) * 100)}%` }}
+                            transition={{ duration: 0.8, delay: 0.3 }}
+                            style={{ background: "var(--amber)" }}
+                          />
+                        </div>
+                        <span className="text-sm font-bold" style={{ color: "var(--amber)", minWidth: 32 }}>
+                          {Math.round((intentAnalysis.sla_breach_risk || 0) * 100)}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Repeat Issue Badge */}
+                  {intentAnalysis.is_repeat_issue && (
+                    <div className="mb-4 p-3 rounded-lg flex items-center gap-2" style={{ background: "rgba(168,85,247,0.1)", border: "1px solid rgba(168,85,247,0.2)" }}>
+                      <AlertCircle size={14} style={{ color: "var(--purple)", flexShrink: 0 }} />
+                      <span className="text-xs font-semibold" style={{ color: "var(--purple)" }}>
+                        This is a repeat issue from this customer
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Tags */}
+                  {(intentAnalysis.tags?.length ?? 0) > 0 && (
+                    <div className="mb-3">
+                      <p className="text-xs font-semibold mb-2" style={{ color: "var(--text-muted)" }}>
+                        TAGS
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {intentAnalysis.tags?.map((tag, i) => (
+                          <span
+                            key={i}
+                            className="text-xs px-2.5 py-1 rounded-full font-semibold"
+                            style={{ background: "rgba(99,102,241,0.15)", color: "var(--indigo)" }}
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Insight */}
+                  <div className="p-3 rounded-lg flex items-start gap-2" style={{ background: "rgba(99,102,241,0.08)" }}>
+                    <Lightbulb size={14} style={{ color: "var(--indigo)", marginTop: 2, flexShrink: 0 }} />
+                    <div>
+                      <p className="text-xs font-semibold" style={{ color: "var(--indigo)" }}>
+                        RECOMMENDED ACTION
+                      </p>
+                      <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
+                        {intentAnalysis.escalation_risk && intentAnalysis.escalation_risk > 0.7
+                          ? "High escalation risk detected. Prioritize this ticket and consider involving a senior agent."
+                          : intentAnalysis.is_repeat_issue
+                          ? "This customer has contacted before. Check previous interactions for context."
+                          : "Route to appropriate team based on the detected intent and provide timely response."}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Message Thread */}
           <div className="glass-card p-4 flex flex-col gap-3">
