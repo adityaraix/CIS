@@ -8,7 +8,7 @@ import {
   ArrowLeft, Zap, Clock, User, Tag, AlertCircle, CheckCircle2,
   MessageSquare, Shield, Loader2, Brain, ChevronDown,
   ChevronUp, Send, Copy, Sparkles, ThumbsUp, ThumbsDown, Info,
-  Lightbulb, Target, Wand2, ShieldAlert,
+  Lightbulb, Target, Wand2, ShieldAlert, Heart, TrendingUp, TrendingDown,
 } from "lucide-react";
 import { ticketsApi, copilotApi } from "@/lib/api";
 import { RiskBadge } from "@/components/shared/RiskBadge";
@@ -32,6 +32,28 @@ type ComplianceFlag = {
   evidence_location?: string;
   is_resolved?: boolean;
   resolution_notes?: string;
+};
+
+type SentimentTrajectoryItem = {
+  message_index: number;
+  sentiment: string;
+  score: number;
+  sender?: string;
+  frustration?: number;
+};
+
+type SentimentAnalysis = {
+  id: string;
+  ticket_id: string;
+  overall_sentiment: string;
+  overall_score: number;
+  sentiment_trajectory: SentimentTrajectoryItem[];
+  frustration_detected: number;
+  frustration_triggers: string[];
+  escalation_likelihood: number;
+  agent_empathy_score?: number;
+  empathy_evidence: string[];
+  created_at: string;
 };
 
 type Ticket = {
@@ -128,6 +150,7 @@ export default function TicketDetailPage() {
   const [intentAnalysis, setIntentAnalysis] = useState<{ primary_intent?: string; escalation_risk?: number; is_repeat_issue?: boolean; sla_breach_risk?: number; tags?: string[] } | null>(null);
   const [complianceFlags, setComplianceFlags] = useState<ComplianceFlag[]>([]);
   const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null);
+  const [sentimentAnalysis, setSentimentAnalysis] = useState<SentimentAnalysis | null>(null);
 
   const { data: ticket, isLoading } = useQuery({
     queryKey: ["ticket", id],
@@ -190,6 +213,17 @@ export default function TicketDetailPage() {
       const flags = data.violations || [];
       setComplianceFlags(flags);
       setSuccessMessage(`Compliance check complete: ${flags.length} issue(s) found`);
+      setTimeout(() => setSuccessMessage(null), 3000);
+      queryClient.invalidateQueries({ queryKey: ["ticket", id] });
+    },
+  });
+
+  const sentimentMutation = useMutation({
+    mutationFn: () => ticketsApi.sentiment(id),
+    onSuccess: (res) => {
+      const data = res.data as SentimentAnalysis;
+      setSentimentAnalysis(data);
+      setSuccessMessage(`Sentiment analysis complete`);
       setTimeout(() => setSuccessMessage(null), 3000);
       queryClient.invalidateQueries({ queryKey: ["ticket", id] });
     },
@@ -330,6 +364,18 @@ export default function TicketDetailPage() {
               <Shield size={11} />
             )}
             Check Compliance
+          </button>
+          <button
+            onClick={() => sentimentMutation.mutate()}
+            disabled={sentimentMutation.isPending}
+            className="btn-ghost text-xs py-2 px-3 flex items-center gap-1.5"
+          >
+            {sentimentMutation.isPending ? (
+              <Loader2 size={11} className="animate-spin" />
+            ) : (
+              <Heart size={11} />
+            )}
+            Analyze Sentiment
           </button>
           <button
             onClick={() => routingMutation.mutate()}
@@ -522,62 +568,205 @@ export default function TicketDetailPage() {
             )}
           </AnimatePresence>
 
+          {/* Sentiment Timeline Card */}
+          <AnimatePresence>
+            {sentimentAnalysis && (
+              <motion.div
+                initial={{ opacity: 0, y: 12, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -12, scale: 0.95 }}
+                transition={{ duration: 0.4, type: "spring", stiffness: 300, damping: 30 }}
+                className="glass-card p-5 relative overflow-hidden"
+                style={{ border: "1px solid rgba(236,72,153,0.3)", background: "linear-gradient(135deg, rgba(236,72,153,0.08) 0%, rgba(168,85,247,0.05) 100%)" }}
+              >
+                {/* Animated background gradient */}
+                <div
+                  className="absolute inset-0 opacity-30"
+                  style={{
+                    background: "radial-gradient(circle at 20% 50%, rgba(236,72,153,0.2) 0%, transparent 50%)",
+                    animation: "pulse 4s ease-in-out infinite",
+                  }}
+                />
+
+                <div className="relative z-10">
+                  {/* Header */}
+                  <div className="flex items-center gap-2 mb-4">
+                    <div className="p-2 rounded-lg" style={{ background: "rgba(236,72,153,0.15)" }}>
+                      <Heart size={16} style={{ color: "#EC4899" }} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                        SENTIMENT JOURNEY
+                      </p>
+                      <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+                        Emotional trajectory through conversation
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Timeline */}
+                  <div className="mb-4 space-y-2">
+                    {sentimentAnalysis.sentiment_trajectory.map((item, i) => {
+                      const sentimentEmojis: Record<string, string> = {
+                        positive: "😊",
+                        negative: "😞",
+                        neutral: "😐",
+                        angry: "😠",
+                        frustrated: "😤",
+                      };
+                      const sentimentColors: Record<string, string> = {
+                        positive: "#10B981",
+                        negative: "#EF4444",
+                        neutral: "#6B7280",
+                        angry: "#DC2626",
+                        frustrated: "#F59E0B",
+                      };
+                      const emoji = sentimentEmojis[item.sentiment] || "😐";
+                      const color = sentimentColors[item.sentiment] || "#6B7280";
+
+                      return (
+                        <motion.div
+                          key={i}
+                          initial={{ opacity: 0, x: -8 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: i * 0.05 }}
+                          className="flex items-center gap-3 p-2 rounded-lg"
+                          style={{ background: "rgba(0,0,0,0.1)" }}
+                        >
+                          <span className="text-lg flex-shrink-0">{emoji}</span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-semibold capitalize" style={{ color }}>
+                                {item.sentiment}
+                              </span>
+                              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                                Message {item.message_index + 1}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 mt-1">
+                              <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                                <motion.div
+                                  className="h-full rounded-full"
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${item.score * 100}%` }}
+                                  transition={{ duration: 0.6, delay: i * 0.05 + 0.2 }}
+                                  style={{ background: color }}
+                                />
+                              </div>
+                              <span className="text-xs font-bold" style={{ color, minWidth: 28 }}>
+                                {Math.round(item.score * 100)}%
+                              </span>
+                            </div>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Frustration Alert */}
+                  {sentimentAnalysis.frustration_detected > 0.6 && (
+                    <div className="mb-3 p-3 rounded-lg flex items-start gap-2" style={{ background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.2)" }}>
+                      <AlertCircle size={14} style={{ color: "var(--amber)", marginTop: 1, flexShrink: 0 }} />
+                      <div>
+                        <p className="text-xs font-semibold" style={{ color: "var(--amber)" }}>
+                          High Frustration Detected
+                        </p>
+                        <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
+                          {sentimentAnalysis.frustration_triggers.length > 0
+                            ? `Triggers: ${sentimentAnalysis.frustration_triggers.slice(0, 2).join(", ")}`
+                            : "Customer showing signs of frustration"}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {/* Message Thread */}
           <div className="glass-card p-4 flex flex-col gap-3">
             <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
               CONVERSATION THREAD ({(messages as Message[]).length} messages)
             </p>
             <div className="flex flex-col gap-3 max-h-80 overflow-y-auto">
-              {(messages as Message[]).map((msg, i) => (
-                <motion.div
-                  key={msg.id}
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.03 }}
-                  className={`flex gap-2 ${msg.sender_type === "agent" ? "flex-row-reverse" : ""}`}
-                >
-                  <div
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
-                    style={{
-                      background:
-                        msg.sender_type === "agent"
-                          ? "rgba(99,102,241,0.2)"
-                          : msg.sender_type === "customer"
-                          ? "rgba(16,185,129,0.2)"
-                          : "var(--bg-elevated)",
-                      color:
-                        msg.sender_type === "agent"
-                          ? "var(--indigo)"
-                          : msg.sender_type === "customer"
-                          ? "var(--emerald)"
-                          : "var(--text-muted)",
-                    }}
+              {(messages as Message[]).map((msg, i) => {
+                // Find sentiment for this message
+                const msgSentiment = sentimentAnalysis?.sentiment_trajectory.find(
+                  (s) => s.message_index === i
+                );
+                const sentimentEmojis: Record<string, string> = {
+                  positive: "😊",
+                  negative: "😞",
+                  neutral: "😐",
+                  angry: "😠",
+                  frustrated: "😤",
+                };
+                const sentimentEmoji = msgSentiment ? sentimentEmojis[msgSentiment.sentiment] || "😐" : null;
+
+                return (
+                  <motion.div
+                    key={msg.id}
+                    initial={{ opacity: 0, y: 5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.03 }}
+                    className={`flex gap-2 ${msg.sender_type === "agent" ? "flex-row-reverse" : ""}`}
                   >
-                    {msg.sender_name?.charAt(0) || "?"}
-                  </div>
-                  <div
-                    className="flex-1 p-3 rounded-xl text-sm leading-relaxed max-w-[80%]"
-                    style={{
-                      background:
-                        msg.sender_type === "agent"
-                          ? "rgba(99,102,241,0.1)"
-                          : "var(--bg-elevated)",
-                      color: "var(--text-secondary)",
-                      border: `1px solid ${msg.sender_type === "agent" ? "rgba(99,102,241,0.2)" : "var(--border)"}`,
-                    }}
-                  >
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
-                        {msg.sender_name}
-                      </span>
-                      <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                        {timeAgo(msg.created_at)}
-                      </span>
+                    <div
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
+                      style={{
+                        background:
+                          msg.sender_type === "agent"
+                            ? "rgba(99,102,241,0.2)"
+                            : msg.sender_type === "customer"
+                            ? "rgba(16,185,129,0.2)"
+                            : "var(--bg-elevated)",
+                        color:
+                          msg.sender_type === "agent"
+                            ? "var(--indigo)"
+                            : msg.sender_type === "customer"
+                            ? "var(--emerald)"
+                            : "var(--text-muted)",
+                      }}
+                    >
+                      {msg.sender_name?.charAt(0) || "?"}
                     </div>
-                    {msg.content}
-                  </div>
-                </motion.div>
-              ))}
+                    <div className="flex-1 flex flex-col gap-1">
+                      <div
+                        className="flex-1 p-3 rounded-xl text-sm leading-relaxed max-w-[80%]"
+                        style={{
+                          background:
+                            msg.sender_type === "agent"
+                              ? "rgba(99,102,241,0.1)"
+                              : "var(--bg-elevated)",
+                          color: "var(--text-secondary)",
+                          border: `1px solid ${msg.sender_type === "agent" ? "rgba(99,102,241,0.2)" : "var(--border)"}`,
+                        }}
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
+                            {msg.sender_name}
+                          </span>
+                          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                            {timeAgo(msg.created_at)}
+                          </span>
+                        </div>
+                        {msg.content}
+                      </div>
+                      {sentimentEmoji && (
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.8 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          className="text-lg"
+                          style={{ marginLeft: msg.sender_type === "agent" ? "auto" : 0 }}
+                        >
+                          {sentimentEmoji}
+                        </motion.div>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
               {(messages as Message[]).length === 0 && (
                 <p className="text-xs text-center py-4" style={{ color: "var(--text-muted)" }}>
                   No messages yet.
@@ -1091,6 +1280,191 @@ export default function TicketDetailPage() {
               <Shield size={28} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
               <p className="text-xs" style={{ color: "var(--text-muted)" }}>
                 No compliance issues. Click <strong>Check Compliance</strong> to analyze this ticket.
+              </p>
+            </div>
+          )}
+
+          {/* Sentiment Shift Insight Card */}
+          {sentimentMutation.isPending && (
+            <div className="glass-card p-6 flex flex-col items-center gap-3"
+              style={{ border: "1px solid rgba(236,72,153,0.2)" }}>
+              <Loader2 size={24} className="animate-spin" style={{ color: "#EC4899" }} />
+              <p className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+                Analyzing sentiment…
+              </p>
+            </div>
+          )}
+
+          {sentimentAnalysis && !sentimentMutation.isPending && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4 }}
+              className="glass-card p-4 relative overflow-hidden"
+              style={{ border: "1px solid rgba(236,72,153,0.3)", background: "linear-gradient(135deg, rgba(236,72,153,0.08) 0%, rgba(168,85,247,0.05) 100%)" }}
+            >
+              {/* Animated background */}
+              <div
+                className="absolute inset-0 opacity-20"
+                style={{
+                  background: "radial-gradient(circle at 80% 20%, rgba(236,72,153,0.2) 0%, transparent 50%)",
+                  animation: "pulse 4s ease-in-out infinite",
+                }}
+              />
+
+              <div className="relative z-10">
+                {/* Header */}
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="p-2 rounded-lg" style={{ background: "rgba(236,72,153,0.15)" }}>
+                    <Heart size={16} style={{ color: "#EC4899" }} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                      SENTIMENT INSIGHTS
+                    </p>
+                    <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+                      Emotional analysis summary
+                    </p>
+                  </div>
+                </div>
+
+                {/* Overall Sentiment Display */}
+                <div className="mb-4 p-4 rounded-xl" style={{ background: "rgba(236,72,153,0.12)", border: "1px solid rgba(236,72,153,0.2)" }}>
+                  <div className="flex items-center gap-3">
+                    <div className="p-3 rounded-lg" style={{ background: "#EC4899", color: "white" }}>
+                      <Heart size={20} />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                        OVERALL SENTIMENT
+                      </p>
+                      <p className="text-lg font-bold mt-1" style={{ color: "#EC4899" }}>
+                        {capitalize(sentimentAnalysis.overall_sentiment)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                        Score
+                      </p>
+                      <p className="text-lg font-bold mt-1" style={{ color: "#EC4899" }}>
+                        {Math.round(sentimentAnalysis.overall_score * 100)}%
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Metrics Grid */}
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  {/* Frustration Level */}
+                  <div className="p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.2)" }}>
+                    <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                      FRUSTRATION
+                    </p>
+                    <div className="flex items-center gap-2 mt-2">
+                      <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                        <motion.div
+                          className="h-full rounded-full"
+                          initial={{ width: 0 }}
+                          animate={{ width: `${sentimentAnalysis.frustration_detected * 100}%` }}
+                          transition={{ duration: 0.8, delay: 0.2 }}
+                          style={{ background: "var(--amber)" }}
+                        />
+                      </div>
+                      <span className="text-sm font-bold" style={{ color: "var(--amber)", minWidth: 32 }}>
+                        {Math.round(sentimentAnalysis.frustration_detected * 100)}%
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Escalation Likelihood */}
+                  <div className="p-3 rounded-lg" style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)" }}>
+                    <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                      ESCALATION RISK
+                    </p>
+                    <div className="flex items-center gap-2 mt-2">
+                      <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                        <motion.div
+                          className="h-full rounded-full"
+                          initial={{ width: 0 }}
+                          animate={{ width: `${sentimentAnalysis.escalation_likelihood * 100}%` }}
+                          transition={{ duration: 0.8, delay: 0.3 }}
+                          style={{ background: "var(--crimson)" }}
+                        />
+                      </div>
+                      <span className="text-sm font-bold" style={{ color: "var(--crimson)", minWidth: 32 }}>
+                        {Math.round(sentimentAnalysis.escalation_likelihood * 100)}%
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Empathy Score */}
+                {sentimentAnalysis.agent_empathy_score !== undefined && (
+                  <div className="mb-4 p-3 rounded-lg" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.2)" }}>
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                        AGENT EMPATHY SCORE
+                      </p>
+                      <span className="text-sm font-bold" style={{ color: "var(--emerald)" }}>
+                        {Math.round(sentimentAnalysis.agent_empathy_score * 100)}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                      <motion.div
+                        className="h-full rounded-full"
+                        initial={{ width: 0 }}
+                        animate={{ width: `${sentimentAnalysis.agent_empathy_score * 100}%` }}
+                        transition={{ duration: 0.8, delay: 0.4 }}
+                        style={{ background: "var(--emerald)" }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Frustration Triggers */}
+                {sentimentAnalysis.frustration_triggers.length > 0 && (
+                  <div className="mb-3">
+                    <p className="text-xs font-semibold mb-2" style={{ color: "var(--text-muted)" }}>
+                      FRUSTRATION TRIGGERS
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {sentimentAnalysis.frustration_triggers.slice(0, 3).map((trigger, i) => (
+                        <span
+                          key={i}
+                          className="text-xs px-2.5 py-1 rounded-full font-semibold"
+                          style={{ background: "rgba(245,158,11,0.15)", color: "var(--amber)" }}
+                        >
+                          {trigger}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Empathy Evidence */}
+                {sentimentAnalysis.empathy_evidence.length > 0 && (
+                  <div className="p-3 rounded-lg flex items-start gap-2" style={{ background: "rgba(16,185,129,0.08)" }}>
+                    <CheckCircle2 size={14} style={{ color: "var(--emerald)", marginTop: 2, flexShrink: 0 }} />
+                    <div>
+                      <p className="text-xs font-semibold" style={{ color: "var(--emerald)" }}>
+                        POSITIVE EMPATHY SIGNALS
+                      </p>
+                      <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
+                        {sentimentAnalysis.empathy_evidence.slice(0, 2).join(" • ")}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+
+          {!sentimentMutation.isPending && !sentimentAnalysis && (
+            <div className="glass-card p-6 flex flex-col items-center gap-2 text-center"
+              style={{ border: "1px dashed var(--border)" }}>
+              <Heart size={28} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                No sentiment analysis yet. Click <strong>Analyze Sentiment</strong> to analyze this ticket.
               </p>
             </div>
           )}
