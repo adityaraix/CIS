@@ -5,7 +5,6 @@ All env vars are validated and typed at startup.
 
 from typing import List, Optional
 from pydantic_settings import BaseSettings
-from pydantic import field_validator
 
 
 class Settings(BaseSettings):
@@ -36,7 +35,7 @@ class Settings(BaseSettings):
     # ---- JWT ----
     JWT_SECRET_KEY: str = "change-me"
     JWT_ALGORITHM: str = "HS256"
-    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours (1 day) for testing/development
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     # ---- OpenAI (kept for embeddings fallback) ----
@@ -48,9 +47,14 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: str = ""
     ANTHROPIC_MODEL: str = "claude-haiku-4-5-20251001"
 
-    # ---- Whisper / Groq ----
+    # ---- Ollama (FREE LOCAL AI) ----
+    OLLAMA_BASE_URL: str = "http://localhost:11434"
+    OLLAMA_MODEL: str = "mistral"
+
+    # ---- Groq ----
     WHISPER_MODEL_SIZE: str = "base"
     GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "mixtral-8x7b-32768"
 
     # ---- Sentry ----
     SENTRY_DSN: Optional[str] = None

@@ -8,13 +8,12 @@ import {
   ArrowLeft, Zap, Clock, User, Tag, AlertCircle, CheckCircle2,
   MessageSquare, Shield, Loader2, Brain, ChevronDown,
   ChevronUp, Send, Copy, Sparkles, ThumbsUp, ThumbsDown, Info,
-  Lightbulb, Target, Wand2,
+  Lightbulb, Target, Wand2, ShieldAlert,
 } from "lucide-react";
 import { ticketsApi, copilotApi } from "@/lib/api";
 import { RiskBadge } from "@/components/shared/RiskBadge";
 import { ScoreCircle } from "@/components/shared/ScoreCircle";
 import { formatDate, capitalize, timeAgo } from "@/lib/utils";
-import Link from "next/link";
 
 type Message = {
   id: string;
@@ -22,6 +21,17 @@ type Message = {
   sender_name: string;
   content: string;
   created_at: string;
+};
+
+type ComplianceFlag = {
+  id?: string;
+  flag_type: string;
+  severity: "low" | "medium" | "high" | "critical";
+  description: string;
+  evidence?: string;
+  evidence_location?: string;
+  is_resolved?: boolean;
+  resolution_notes?: string;
 };
 
 type Ticket = {
@@ -50,11 +60,7 @@ type Ticket = {
     compliance: number;
     explanation?: string;
   };
-  compliance_flags?: {
-    flag_type: string;
-    severity: string;
-    description: string;
-  }[];
+  compliance_flags?: ComplianceFlag[];
   messages?: Message[];
 };
 
@@ -120,6 +126,8 @@ export default function TicketDetailPage() {
   const [assignedAgent, setAssignedAgent] = useState<{ id: string; name: string } | null>(null);
   const [detectedIntent, setDetectedIntent] = useState<string | null>(null);
   const [intentAnalysis, setIntentAnalysis] = useState<{ primary_intent?: string; escalation_risk?: number; is_repeat_issue?: boolean; sla_breach_risk?: number; tags?: string[] } | null>(null);
+  const [complianceFlags, setComplianceFlags] = useState<ComplianceFlag[]>([]);
+  const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null);
 
   const { data: ticket, isLoading } = useQuery({
     queryKey: ["ticket", id],
@@ -171,6 +179,18 @@ export default function TicketDetailPage() {
         setSuccessMessage(`Intent detected: ${capitalize(intent)}`);
         setTimeout(() => setSuccessMessage(null), 3000);
       }
+      queryClient.invalidateQueries({ queryKey: ["ticket", id] });
+    },
+  });
+
+  const complianceMutation = useMutation({
+    mutationFn: () => ticketsApi.compliance(id),
+    onSuccess: (res) => {
+      const data = res.data as { violations?: ComplianceFlag[] };
+      const flags = data.violations || [];
+      setComplianceFlags(flags);
+      setSuccessMessage(`Compliance check complete: ${flags.length} issue(s) found`);
+      setTimeout(() => setSuccessMessage(null), 3000);
       queryClient.invalidateQueries({ queryKey: ["ticket", id] });
     },
   });
@@ -298,6 +318,18 @@ export default function TicketDetailPage() {
               <Zap size={11} />
             )}
             Detect Intent
+          </button>
+          <button
+            onClick={() => complianceMutation.mutate()}
+            disabled={complianceMutation.isPending}
+            className="btn-ghost text-xs py-2 px-3 flex items-center gap-1.5"
+          >
+            {complianceMutation.isPending ? (
+              <Loader2 size={11} className="animate-spin" />
+            ) : (
+              <Shield size={11} />
+            )}
+            Check Compliance
           </button>
           <button
             onClick={() => routingMutation.mutate()}
@@ -874,33 +906,192 @@ export default function TicketDetailPage() {
           )}
 
           {/* Compliance Flags */}
-          {(ticket.compliance_flags?.length ?? 0) > 0 && (
-            <div className="glass-card p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <Shield size={13} style={{ color: "var(--crimson)" }} />
-                <p className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
-                  COMPLIANCE FLAGS
-                </p>
-              </div>
-              <div className="flex flex-col gap-2">
-                {ticket.compliance_flags?.map((f, i) => (
-                  <div
-                    key={i}
-                    className="flex items-start gap-2 p-2 rounded-lg"
-                    style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)" }}
-                  >
-                    <AlertCircle size={11} style={{ color: "var(--crimson)", marginTop: 2, flexShrink: 0 }} />
+          {(complianceFlags.length > 0 || (ticket.compliance_flags?.length ?? 0) > 0) && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4 }}
+              className="glass-card p-4 relative overflow-hidden"
+              style={{ border: "1px solid rgba(239,68,68,0.3)", background: "linear-gradient(135deg, rgba(239,68,68,0.08) 0%, rgba(168,85,247,0.05) 100%)" }}
+            >
+              {/* Animated background */}
+              <div
+                className="absolute inset-0 opacity-20"
+                style={{
+                  background: "radial-gradient(circle at 80% 20%, rgba(239,68,68,0.2) 0%, transparent 50%)",
+                  animation: "pulse 4s ease-in-out infinite",
+                }}
+              />
+
+              <div className="relative z-10">
+                {/* Header with Risk Summary */}
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <div className="p-2 rounded-lg" style={{ background: "rgba(239,68,68,0.15)" }}>
+                      <ShieldAlert size={16} style={{ color: "var(--crimson)" }} />
+                    </div>
                     <div>
-                      <p className="text-xs font-bold" style={{ color: "var(--crimson)" }}>
-                        {capitalize(f.flag_type.replace("_", " "))}
+                      <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                        COMPLIANCE RISK
                       </p>
-                      <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                        {f.description}
+                      <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+                        {complianceFlags.length || ticket.compliance_flags?.length || 0} violation(s) detected
                       </p>
                     </div>
                   </div>
-                ))}
+                </div>
+
+                {/* Risk Meter */}
+                {(complianceFlags.length > 0 || (ticket.compliance_flags?.length ?? 0) > 0) && (
+                  <div className="mb-4 p-3 rounded-lg" style={{ background: "rgba(0,0,0,0.2)" }}>
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                        RISK LEVEL
+                      </p>
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-full"
+                        style={{
+                          background: "rgba(239,68,68,0.2)",
+                          color: "var(--crimson)"
+                        }}>
+                        {complianceFlags.length > 0 ? complianceFlags[0].severity : ticket.compliance_flags?.[0]?.severity || "unknown"}
+                      </span>
+                    </div>
+                    <div className="flex gap-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                      {["critical", "high", "medium", "low"].map((sev) => {
+                        const allFlags = [...complianceFlags, ...(ticket.compliance_flags || [])];
+                        const count = allFlags.filter(f => f.severity === sev).length;
+                        const colors: Record<string, string> = {
+                          critical: "var(--crimson)",
+                          high: "var(--amber)",
+                          medium: "var(--indigo)",
+                          low: "var(--emerald)",
+                        };
+                        return count > 0 ? (
+                          <motion.div
+                            key={sev}
+                            initial={{ width: 0 }}
+                            animate={{ width: `${(count / (allFlags.length || 1)) * 100}%` }}
+                            transition={{ duration: 0.6, delay: 0.1 }}
+                            style={{ background: colors[sev] }}
+                          />
+                        ) : null;
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Flags List */}
+                <div className="flex flex-col gap-2">
+                  {(complianceFlags.length > 0 ? complianceFlags : ticket.compliance_flags || []).map((flag, i) => {
+                    const severityColors: Record<string, { bg: string; border: string; text: string }> = {
+                      critical: { bg: "rgba(239,68,68,0.1)", border: "rgba(239,68,68,0.3)", text: "var(--crimson)" },
+                      high: { bg: "rgba(245,158,11,0.1)", border: "rgba(245,158,11,0.3)", text: "var(--amber)" },
+                      medium: { bg: "rgba(99,102,241,0.1)", border: "rgba(99,102,241,0.3)", text: "var(--indigo)" },
+                      low: { bg: "rgba(16,185,129,0.1)", border: "rgba(16,185,129,0.3)", text: "var(--emerald)" },
+                    };
+                    const colors = severityColors[flag.severity] || severityColors.low;
+                    const isExpanded = expandedFlagId === (flag.id || `flag-${i}`);
+
+                    return (
+                      <motion.div
+                        key={flag.id || `flag-${i}`}
+                        initial={{ opacity: 0, x: -8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: i * 0.05 }}
+                        className="rounded-lg overflow-hidden"
+                        style={{ background: colors.bg, border: `1px solid ${colors.border}` }}
+                      >
+                        <button
+                          onClick={() => setExpandedFlagId(isExpanded ? null : (flag.id || `flag-${i}`))}
+                          className="w-full p-3 flex items-start gap-2 hover:opacity-80 transition-opacity"
+                        >
+                          <div className="p-1 rounded mt-0.5" style={{ background: colors.text + "20" }}>
+                            <AlertCircle size={12} style={{ color: colors.text, flexShrink: 0 }} />
+                          </div>
+                          <div className="flex-1 text-left">
+                            <p className="text-xs font-bold" style={{ color: colors.text }}>
+                              {capitalize(flag.flag_type.replace(/_/g, " "))}
+                            </p>
+                            <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                              {flag.description}
+                            </p>
+                          </div>
+                          <span className="text-xs px-1.5 py-0.5 rounded font-semibold flex-shrink-0"
+                            style={{ background: colors.text + "20", color: colors.text }}>
+                            {capitalize(flag.severity)}
+                          </span>
+                          {isExpanded ? <ChevronUp size={12} style={{ color: "var(--text-muted)" }} /> : <ChevronDown size={12} style={{ color: "var(--text-muted)" }} />}
+                        </button>
+
+                        {/* Expanded Details */}
+                        <AnimatePresence>
+                          {isExpanded && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: "auto", opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.2 }}
+                              className="overflow-hidden border-t"
+                              style={{ borderColor: colors.border }}
+                            >
+                              <div className="p-3 space-y-2">
+                                {flag.evidence && (
+                                  <div>
+                                    <p className="text-xs font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
+                                      EVIDENCE
+                                    </p>
+                                    <p className="text-xs p-2 rounded italic" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+                                      "{flag.evidence}"
+                                    </p>
+                                  </div>
+                                )}
+                                {flag.evidence_location && (
+                                  <div>
+                                    <p className="text-xs font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
+                                      LOCATION
+                                    </p>
+                                    <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                                      {flag.evidence_location}
+                                    </p>
+                                  </div>
+                                )}
+                                {flag.is_resolved && (
+                                  <div className="flex items-center gap-2 p-2 rounded" style={{ background: "rgba(16,185,129,0.1)" }}>
+                                    <CheckCircle2 size={12} style={{ color: "var(--emerald)" }} />
+                                    <span className="text-xs font-semibold" style={{ color: "var(--emerald)" }}>
+                                      Resolved
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </motion.div>
+                    );
+                  })}
+                </div>
               </div>
+            </motion.div>
+          )}
+
+          {complianceMutation.isPending && (
+            <div className="glass-card p-6 flex flex-col items-center gap-3"
+              style={{ border: "1px solid rgba(239,68,68,0.2)" }}>
+              <Loader2 size={24} className="animate-spin" style={{ color: "var(--crimson)" }} />
+              <p className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+                Checking compliance…
+              </p>
+            </div>
+          )}
+
+          {!complianceMutation.isPending && complianceFlags.length === 0 && (ticket.compliance_flags?.length ?? 0) === 0 && (
+            <div className="glass-card p-6 flex flex-col items-center gap-2 text-center"
+              style={{ border: "1px dashed var(--border)" }}>
+              <Shield size={28} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                No compliance issues. Click <strong>Check Compliance</strong> to analyze this ticket.
+              </p>
             </div>
           )}
         </div>
