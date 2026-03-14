@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, MutationCache, QueryCache } from "@ta
 import { useState } from "react";
 import { toast } from "@/store/toastStore";
 import { AxiosError } from "axios";
+import { ThemeProvider } from "@/lib/theme-context";
 
 function getApiErrorMessage(err: unknown): string | undefined {
   if (err instanceof AxiosError) {
@@ -48,8 +49,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <QueryClientProvider client={qc}>
-      {children}
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={qc}>
+        {children}
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }
