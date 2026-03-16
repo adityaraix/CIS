@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Bell, Sparkles, X, Command } from "lucide-react";
 import { useUIStore } from "@/store/uiStore";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export function Header({ title }: { title?: string }) {
   const [query, setQuery] = useState("");
@@ -45,6 +46,7 @@ export function Header({ title }: { title?: string }) {
         WebkitBackdropFilter: "blur(20px)",
         borderBottom: "1px solid var(--border)",
         minHeight: 56,
+        transition: "background 350ms cubic-bezier(0.23, 1, 0.320, 1), border-color 350ms cubic-bezier(0.23, 1, 0.320, 1)",
       }}
     >
       {/* Page title */}
@@ -128,6 +130,9 @@ export function Header({ title }: { title?: string }) {
 
       {/* Right actions */}
       <div className="flex items-center gap-2 ml-4 flex-shrink-0">
+        {/* Theme Toggle */}
+        <ThemeToggle />
+
         {/* Live indicator */}
         <div
           className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg"

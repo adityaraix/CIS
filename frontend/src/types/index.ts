@@ -28,6 +28,7 @@ export interface Ticket {
   agent_id?: string;
   detected_intent?: string;
   escalation_risk?: number;
+  sentiment?: string;
   sla_deadline?: string;
   created_at: string;
   updated_at: string;

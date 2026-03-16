@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "@/store/authStore";
 import { useRouter } from "next/navigation";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 /* ─── Data ──────────────────────────────────────────────── */
 
@@ -480,8 +481,8 @@ export default function LandingPage() {
 
       {/* ── Navbar ─────────────────────────────────────────── */}
       <nav
-        className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 py-4"
-        style={{ background: "rgba(10,15,30,0.85)", backdropFilter: "blur(12px)", borderBottom: "1px solid var(--border)" }}
+        className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 py-4 navbar-landing"
+        style={{ background: "rgba(10,15,30,0.85)", backdropFilter: "blur(12px)", borderBottom: "1px solid var(--border)", transition: "background 350ms cubic-bezier(0.23, 1, 0.320, 1), border-color 350ms cubic-bezier(0.23, 1, 0.320, 1)" }}
       >
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl flex items-center justify-center glow-indigo" style={{ background: "linear-gradient(135deg, #6366F1, #a78bfa)" }}>
@@ -499,6 +500,7 @@ export default function LandingPage() {
           <a href="#pricing" className="text-sm hidden md:block" style={{ color: "var(--text-secondary)" }}>Pricing</a>
           <a href="#company" className="text-sm hidden md:block mx-3" style={{ color: "var(--text-secondary)" }}>About</a>
           <button onClick={() => setShowContact(true)} className="text-sm hidden md:block mx-3" style={{ color: "var(--text-secondary)" }}>Contact</button>
+          <ThemeToggle />
           <button onClick={() => setShowDemo(true)} className="btn-ghost text-sm py-2 px-3 hidden md:flex items-center gap-1.5">
             <Calendar size={13} />Schedule Demo
           </button>
@@ -512,7 +514,7 @@ export default function LandingPage() {
       </nav>
 
       {/* ── Hero ───────────────────────────────────────────── */}
-      <section className="relative min-h-screen flex flex-col items-center justify-center text-center px-6 pt-24 pb-16">
+      <section className="relative min-h-screen flex flex-col items-center justify-center text-center px-6 pt-24 pb-16 overflow-hidden">
         <div className="absolute inset-0 grid-overlay opacity-40" />
         <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] rounded-full pointer-events-none"
           style={{ background: "radial-gradient(circle, rgba(99,102,241,0.12) 0%, transparent 70%)", filter: "blur(60px)" }} />

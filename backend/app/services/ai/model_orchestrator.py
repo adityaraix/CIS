@@ -51,7 +51,7 @@ class ModelOrchestrator:
 
         # Load from DB
         stmt = select(AIModelConfig).where(
-            AIModelConfig.is_active == True
+            AIModelConfig.is_active
         ).order_by(AIModelConfig.priority.asc())
 
         result = await self.db.execute(stmt)
@@ -114,15 +114,15 @@ class ModelOrchestrator:
                 response = await provider.chat(messages, temperature, max_tokens)
 
                 # 🎯 PRINT STATEMENT: Show which model is currently being used
-                print(f"\n" + "="*80)
+                print("\n" + "="*80)
                 print(f"✅ MODEL IN USE: {model_config.display_name}")
                 print(f"   Provider: {model_config.provider.upper()}")
                 print(f"   Model ID: {model_config.model_id}")
                 print(f"   Priority: {model_config.priority}")
                 print(f"   Temperature: {model_config.temperature}")
                 print(f"   Max Tokens: {model_config.max_tokens}")
-                print(f"   Status: SUCCESS ✓")
-                print(f"="*80 + "\n")
+                print("   Status: SUCCESS ✓")
+                print("="*80 + "\n")
 
                 logger.info(
                     f"Successfully used model: {model_config.display_name} "
@@ -132,10 +132,10 @@ class ModelOrchestrator:
 
             except Exception as e:
                 error_type = type(e).__name__
-                print(f"\n❌ MODEL FAILED: {model_config.display_name}")
+                print("\n❌ MODEL FAILED: " + model_config.display_name)
                 print(f"   Error Type: {error_type}")
                 print(f"   Error Message: {str(e)}")
-                print(f"   Attempting next model...\n")
+                print("   Attempting next model...\n")
 
                 logger.warning(
                     f"Model {model_config.display_name} failed: {error_type}: {str(e)}. "
@@ -145,11 +145,11 @@ class ModelOrchestrator:
                 continue
 
         # All models exhausted
-        print(f"\n" + "="*80)
-        print(f"❌ ALL MODELS FAILED!")
+        print("\n" + "="*80)
+        print("❌ ALL MODELS FAILED!")
         print(f"   Total models attempted: {len(models)}")
         print(f"   Last error: {str(last_error)}")
-        print(f"="*80 + "\n")
+        print("="*80 + "\n")
 
         logger.error(f"All {len(models)} AI models failed. Last error: {last_error}")
         raise AllModelsFailedError(
@@ -174,7 +174,7 @@ class ModelOrchestrator:
             return {"status": "failed", "error": "Model not found"}
 
         try:
-            print(f"\n🧪 TESTING MODEL: {model_config.display_name}")
+            print("\n🧪 TESTING MODEL: " + model_config.display_name)
             print(f"   Model ID: {model_config.model_id}")
             print(f"   Provider: {model_config.provider.upper()}")
             print(f"   Endpoint: {model_config.api_key or 'default'}\n")
@@ -189,7 +189,7 @@ class ModelOrchestrator:
             return test_result
 
         except Exception as e:
-            print(f"❌ TEST FAILED: {model_config.display_name}")
+            print("❌ TEST FAILED: " + model_config.display_name)
             print(f"   Error: {str(e)}\n")
 
             return {
