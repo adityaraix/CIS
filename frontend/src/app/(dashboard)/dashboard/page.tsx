@@ -48,14 +48,14 @@ export default function DashboardPage() {
           value={overview?.total_tickets ?? 0}
           icon={Ticket}
           color="#6366F1"
-          trend={12.5}
+          trend={overview?.ticket_trend}
         />
         <StatCard
           label="Total Calls"
           value={overview?.total_calls ?? 0}
           icon={PhoneCall}
           color="#38BDF8"
-          trend={-3.2}
+          trend={overview?.call_trend}
         />
         <StatCard
           label="Avg Quality Score"
@@ -63,7 +63,7 @@ export default function DashboardPage() {
           suffix="/ 100"
           icon={TrendingUp}
           color="#10B981"
-          trend={4.1}
+          trend={overview?.score_trend}
         />
         <StatCard
           label="Escalation Rate"
@@ -71,7 +71,7 @@ export default function DashboardPage() {
           icon={AlertTriangle}
           color="#EF4444"
           isPercent
-          trend={-1.8}
+          trend={overview?.escalation_trend}
         />
       </div>
 

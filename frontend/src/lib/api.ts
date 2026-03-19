@@ -143,6 +143,7 @@ export const complianceApi = {
     api.patch(`/compliance/flags/${id}/resolve`, { resolution_notes: notes }),
   reopenFlag: (id: string) => api.patch(`/compliance/flags/${id}/reopen`),
   getStats: (days = 30) => api.get("/compliance/stats", { params: { days } }),
+  getScoreAverages: () => api.get("/compliance/score-averages"),
   getReport: () => api.get("/compliance/report"),
 };
 
