@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -8,17 +8,18 @@ import {
   ArrowLeft, Zap, Clock, User, Tag, AlertCircle, CheckCircle2,
   MessageSquare, Shield, Loader2, Brain, ChevronDown,
   ChevronUp, Send, Copy, Sparkles, ThumbsUp, ThumbsDown, Info,
-  Lightbulb, Target, Wand2, ShieldAlert, Heart, TrendingUp, TrendingDown,
+  Lightbulb, Target, Wand2, ShieldAlert, Heart,
 } from "lucide-react";
 import { ticketsApi, copilotApi } from "@/lib/api";
 import { RiskBadge } from "@/components/shared/RiskBadge";
 import { ScoreCircle } from "@/components/shared/ScoreCircle";
+import { LiveChatPanel } from "@/components/shared/LiveChatPanel";
 import { formatDate, capitalize, timeAgo } from "@/lib/utils";
 
 type Message = {
   id: string;
   sender_type: "customer" | "agent" | "system";
-  sender_name: string;
+  sender_name?: string | null;
   content: string;
   created_at: string;
 };
@@ -64,6 +65,7 @@ type Ticket = {
   status: string;
   priority: string;
   channel: string;
+  source?: string;
   customer_name: string;
   customer_email: string;
   agent_id?: string;
@@ -141,6 +143,7 @@ export default function TicketDetailPage() {
   const [draftMeta, setDraftMeta] = useState<{ tone_used?: string; confidence_score?: number } | null>(null);
   const [tone, setTone] = useState<"empathetic" | "professional" | "concise">("empathetic");
   const [aiExpanded, setAiExpanded] = useState(true);
+  const [rightTab, setRightTab] = useState<"details" | "chat" | "audit">("details");
   const [copied, setCopied] = useState(false);
   const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
   const [expandedCriterion, setExpandedCriterion] = useState<string | null>(null);
@@ -149,8 +152,18 @@ export default function TicketDetailPage() {
   const [detectedIntent, setDetectedIntent] = useState<string | null>(null);
   const [intentAnalysis, setIntentAnalysis] = useState<{ primary_intent?: string; escalation_risk?: number; is_repeat_issue?: boolean; sla_breach_risk?: number; tags?: string[] } | null>(null);
   const [complianceFlags, setComplianceFlags] = useState<ComplianceFlag[]>([]);
-  const [expandedFlagId, setExpandedFlagId] = useState<string | null>(null);
   const [sentimentAnalysis, setSentimentAnalysis] = useState<SentimentAnalysis | null>(null);
+  const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
+  const statusDropdownRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (statusDropdownRef.current && !statusDropdownRef.current.contains(e.target as Node)) {
+        setStatusDropdownOpen(false);
+      }
+    }
+    if (statusDropdownOpen) document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [statusDropdownOpen]);
 
   const { data: ticket, isLoading } = useQuery({
     queryKey: ["ticket", id],
@@ -229,6 +242,16 @@ export default function TicketDetailPage() {
     },
   });
 
+  const statusMutation = useMutation({
+    mutationFn: (newStatus: string) => ticketsApi.update(id, { status: newStatus }),
+    onSuccess: (_, newStatus) => {
+      setSuccessMessage(`Status updated to ${capitalize(newStatus.replace("_", " "))}`);
+      setTimeout(() => setSuccessMessage(null), 3000);
+      setStatusDropdownOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["ticket", id] });
+    },
+  });
+
   const sendMutation = useMutation({
     mutationFn: () =>
       ticketsApi.addMessage(id, {
@@ -293,98 +316,132 @@ export default function TicketDetailPage() {
       </AnimatePresence>
 
       {/* Back + Header */}
-      <div className="flex items-start gap-4">
-        <button
-          onClick={() => router.back()}
-          className="btn-ghost p-2 rounded-xl mt-0.5"
-        >
-          <ArrowLeft size={16} />
-        </button>
-        <div className="flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span
-              className="font-mono text-xs font-bold px-2 py-0.5 rounded"
-              style={{ background: "var(--bg-elevated)", color: "var(--indigo)" }}
-            >
-              {ticket.ticket_number || ticket.id.slice(0, 8).toUpperCase()}
-            </span>
-            <RiskBadge level={ticket.priority} size="sm" />
-            <span
-              className="text-xs px-2 py-0.5 rounded-full font-semibold"
-              style={{
-                background: ticket.status === "resolved" ? "rgba(16,185,129,0.15)" : "var(--bg-elevated)",
-                color: ticket.status === "resolved" ? "var(--emerald)" : "var(--text-secondary)",
-              }}
-            >
-              {capitalize(ticket.status)}
-            </span>
+      <div className="glass-card p-4">
+        <div className="flex items-start gap-3">
+          <button onClick={() => router.back()} className="btn-ghost p-2 rounded-xl mt-0.5 flex-shrink-0">
+            <ArrowLeft size={16} />
+          </button>
+          <div className="flex-1 min-w-0">
+            {/* Row 1: ticket number + badges + status */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-mono text-xs font-bold px-2 py-0.5 rounded"
+                style={{ background: "var(--bg-elevated)", color: "var(--indigo)" }}>
+                {ticket.ticket_number || ticket.id.slice(0, 8).toUpperCase()}
+              </span>
+              <RiskBadge level={ticket.priority} size="sm" />
+
+              {/* Status dropdown */}
+              <div ref={statusDropdownRef} style={{ position: "relative" }}>
+                <button
+                  onClick={() => setStatusDropdownOpen(o => !o)}
+                  disabled={statusMutation.isPending}
+                  className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-semibold"
+                  style={{
+                    background: ({
+                      open: "rgba(99,102,241,0.15)", in_progress: "rgba(245,158,11,0.15)",
+                      waiting_customer: "rgba(59,130,246,0.15)", escalated: "rgba(239,68,68,0.15)",
+                      resolved: "rgba(16,185,129,0.15)", closed: "rgba(107,114,128,0.15)",
+                    } as Record<string,string>)[ticket.status] ?? "var(--bg-elevated)",
+                    color: ({
+                      open: "var(--indigo)", in_progress: "#F59E0B",
+                      waiting_customer: "#3B82F6", escalated: "#EF4444",
+                      resolved: "var(--emerald)", closed: "#6B7280",
+                    } as Record<string,string>)[ticket.status] ?? "var(--text-secondary)",
+                    cursor: "pointer", border: "1.5px solid currentColor",
+                  }}
+                >
+                  {statusMutation.isPending ? <Loader2 size={10} className="animate-spin" /> : <ChevronDown size={10} />}
+                  {capitalize(ticket.status.replace(/_/g, " "))}
+                </button>
+                {statusDropdownOpen && (
+                  <div style={{
+                    position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 50,
+                    background: "var(--bg-card)", border: "1px solid var(--border)",
+                    borderRadius: 10, padding: "4px", minWidth: 175,
+                    boxShadow: "0 12px 40px rgba(0,0,0,0.35)",
+                  }}>
+                    {[
+                      { value: "open",             label: "Open",             color: "var(--indigo)" },
+                      { value: "in_progress",      label: "In Progress",      color: "#F59E0B" },
+                      { value: "waiting_customer", label: "Waiting Customer", color: "#3B82F6" },
+                      { value: "escalated",        label: "Escalated",        color: "#EF4444" },
+                      { value: "resolved",         label: "Resolved",         color: "var(--emerald)" },
+                      { value: "closed",           label: "Closed",           color: "#6B7280" },
+                    ].map(s => (
+                      <button key={s.value} onClick={() => statusMutation.mutate(s.value)}
+                        disabled={ticket.status === s.value}
+                        style={{
+                          display: "flex", alignItems: "center", gap: 8,
+                          width: "100%", padding: "8px 10px", borderRadius: 7,
+                          background: ticket.status === s.value ? "rgba(99,102,241,0.08)" : "transparent",
+                          border: "none", cursor: ticket.status === s.value ? "default" : "pointer",
+                          fontSize: 12, fontWeight: 500, color: s.color, textAlign: "left",
+                        }}>
+                        <span style={{ width: 7, height: 7, borderRadius: "50%", background: s.color, flexShrink: 0 }} />
+                        {s.label}
+                        {ticket.status === s.value && <span style={{ marginLeft: "auto", fontSize: 10, opacity: 0.5 }}>✓</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Row 2: subject */}
+            <h1 className="font-jakarta font-bold text-base mt-2 leading-snug" style={{ color: "var(--text-primary)" }}>
+              {ticket.subject}
+            </h1>
+            <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+              {ticket.customer_name || "Unknown Customer"} · {capitalize(ticket.channel)} · {timeAgo(ticket.created_at)}
+              {ticket.agent_name && <span> · <span style={{ color: "var(--text-secondary)" }}>Agent: {ticket.agent_name}</span></span>}
+            </p>
           </div>
-          <h1 className="font-jakarta font-bold text-lg mt-1" style={{ color: "var(--text-primary)" }}>
-            {ticket.subject}
-          </h1>
-          <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-            {ticket.customer_name} · {ticket.channel} · {timeAgo(ticket.created_at)}
-          </p>
         </div>
 
-        {/* Action buttons */}
-        <div className="flex gap-2 flex-shrink-0">
-          <button
-            onClick={() => auditMutation.mutate()}
-            disabled={auditMutation.isPending}
-            className="btn-primary text-xs py-2 px-3 flex items-center gap-1.5"
-          >
-            {auditMutation.isPending ? (
-              <Loader2 size={11} className="animate-spin" />
-            ) : (
-              <Brain size={11} />
-            )}
-            AI Audit
-          </button>
-          <button
-            onClick={() => detectIntentMutation.mutate()}
-            disabled={detectIntentMutation.isPending}
-            className="btn-ghost text-xs py-2 px-3 flex items-center gap-1.5"
-          >
-            {detectIntentMutation.isPending ? (
-              <Loader2 size={11} className="animate-spin" />
-            ) : (
-              <Zap size={11} />
-            )}
-            Detect Intent
-          </button>
-          <button
-            onClick={() => complianceMutation.mutate()}
-            disabled={complianceMutation.isPending}
-            className="btn-ghost text-xs py-2 px-3 flex items-center gap-1.5"
-          >
-            {complianceMutation.isPending ? (
-              <Loader2 size={11} className="animate-spin" />
-            ) : (
-              <Shield size={11} />
-            )}
-            Check Compliance
-          </button>
-          <button
-            onClick={() => sentimentMutation.mutate()}
-            disabled={sentimentMutation.isPending}
-            className="btn-ghost text-xs py-2 px-3 flex items-center gap-1.5"
-          >
-            {sentimentMutation.isPending ? (
-              <Loader2 size={11} className="animate-spin" />
-            ) : (
-              <Heart size={11} />
-            )}
-            Analyze Sentiment
-          </button>
-          <button
-            onClick={() => routingMutation.mutate()}
-            disabled={routingMutation.isPending}
-            className="btn-ghost text-xs py-2 px-3 flex items-center gap-1.5"
-          >
-            {routingMutation.isPending ? <Loader2 size={11} className="animate-spin" /> : <Zap size={11} />}
-            Auto-Assign
-          </button>
+        {/* AI Action strip — compact icon+label buttons */}
+        <div className="flex flex-wrap gap-2 mt-3 pt-3" style={{ borderTop: "1px solid var(--border)" }}>
+          {[
+            {
+              label: "AI Audit", icon: Brain, onClick: () => { auditMutation.mutate(); setRightTab("audit"); },
+              loading: auditMutation.isPending, done: !!auditResult, primary: true,
+            },
+            {
+              label: "Detect Intent", icon: Target, onClick: () => detectIntentMutation.mutate(),
+              loading: detectIntentMutation.isPending, done: !!detectedIntent,
+            },
+            {
+              label: "Compliance", icon: Shield, onClick: () => complianceMutation.mutate(),
+              loading: complianceMutation.isPending, done: complianceFlags.length > 0,
+            },
+            {
+              label: "Sentiment", icon: Heart, onClick: () => sentimentMutation.mutate(),
+              loading: sentimentMutation.isPending, done: !!sentimentAnalysis,
+            },
+            {
+              label: "Auto-Assign", icon: Zap, onClick: () => routingMutation.mutate(),
+              loading: routingMutation.isPending, done: !!assignedAgent,
+            },
+          ].map((a) => (
+            <button key={a.label} onClick={a.onClick} disabled={a.loading}
+              className="flex items-center gap-1.5 text-xs py-1.5 px-3 rounded-lg font-medium transition-all"
+              style={{
+                background: a.done
+                  ? "rgba(16,185,129,0.12)"
+                  : a.primary
+                  ? "var(--indigo)"
+                  : "var(--bg-elevated)",
+                color: a.done ? "var(--emerald)" : a.primary ? "white" : "var(--text-secondary)",
+                border: `1px solid ${a.done ? "rgba(16,185,129,0.3)" : a.primary ? "transparent" : "var(--border)"}`,
+                opacity: a.loading ? 0.7 : 1,
+              }}>
+              {a.loading
+                ? <Loader2 size={11} className="animate-spin" />
+                : a.done
+                ? <CheckCircle2 size={11} />
+                : <a.icon size={11} />}
+              {a.label}
+            </button>
+          ))}
         </div>
       </div>
 
@@ -686,10 +743,16 @@ export default function TicketDetailPage() {
 
           {/* Message Thread */}
           <div className="glass-card p-4 flex flex-col gap-3">
-            <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
-              CONVERSATION THREAD ({(messages as Message[]).length} messages)
-            </p>
-            <div className="flex flex-col gap-3 max-h-80 overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                CONVERSATION THREAD
+              </p>
+              <span className="text-xs px-2 py-0.5 rounded-full font-bold"
+                style={{ background: "rgba(99,102,241,0.12)", color: "var(--indigo)" }}>
+                {(messages as Message[]).length} message{(messages as Message[]).length !== 1 ? "s" : ""}
+              </span>
+            </div>
+            <div className="flex flex-col gap-3 overflow-y-auto" style={{ maxHeight: 420 }}>
               {(messages as Message[]).map((msg, i) => {
                 // Find sentiment for this message
                 const msgSentiment = sentimentAnalysis?.sentiment_trajectory.find(
@@ -729,7 +792,7 @@ export default function TicketDetailPage() {
                             : "var(--text-muted)",
                       }}
                     >
-                      {msg.sender_name?.charAt(0) || "?"}
+                      {(msg.sender_name || (msg.sender_type === "agent" ? "A" : "C")).charAt(0).toUpperCase()}
                     </div>
                     <div className="flex-1 flex flex-col gap-1">
                       <div
@@ -745,7 +808,7 @@ export default function TicketDetailPage() {
                       >
                         <div className="flex items-center gap-2 mb-1">
                           <span className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
-                            {msg.sender_name}
+                            {msg.sender_name || (msg.sender_type === "agent" ? "Agent" : msg.sender_type === "customer" ? "Customer" : "System")}
                           </span>
                           <span className="text-xs" style={{ color: "var(--text-muted)" }}>
                             {timeAgo(msg.created_at)}
@@ -908,50 +971,136 @@ export default function TicketDetailPage() {
           </div>
         </div>
 
-        {/* Right — Metadata + Audit */}
+        {/* Right — Tabbed Sidebar */}
         <div className="flex flex-col gap-4">
-          {/* Info card */}
-          <div className="glass-card p-4">
-            <p className="text-xs font-bold mb-3" style={{ color: "var(--text-muted)" }}>
-              TICKET DETAILS
-            </p>
-            {[
-              { label: "Customer", value: ticket.customer_name, icon: <User size={12} /> },
-              { label: "Email", value: ticket.customer_email, icon: <MessageSquare size={12} /> },
-              { label: "Agent", value: assignedAgent?.name || ticket.agent_name || "Unassigned", icon: <Tag size={12} />, highlight: !!assignedAgent },
-              { label: "Channel", value: capitalize(ticket.channel), icon: <Tag size={12} /> },
-              { label: "Created", value: formatDate(ticket.created_at), icon: <Clock size={12} /> },
-              {
-                label: "SLA Breach",
-                value: ticket.sla_breach_at ? formatDate(ticket.sla_breach_at) : "—",
-                icon: <AlertCircle size={12} />,
-                critical: !!ticket.sla_breach_at,
-              },
-            ].map((d, i) => (
-              <div
-                key={i}
-                className="flex items-center gap-2 py-2.5 px-2 rounded-lg transition-colors"
+          {/* Tab switcher */}
+          <div className="glass-card p-1 flex gap-1">
+            {([
+              { key: "details", label: "Details",   icon: <User size={12} /> },
+              { key: "chat",    label: "Live Chat",  icon: <MessageSquare size={12} /> },
+              { key: "audit",   label: "AI Audit",   icon: <Brain size={12} /> },
+            ] as const).map(t => (
+              <button key={t.key} onClick={() => setRightTab(t.key)}
+                className="flex-1 flex items-center justify-center gap-1.5 text-xs font-semibold py-2 rounded-lg transition-all"
                 style={{
-                  borderBottom: i < 5 ? "1px solid var(--border)" : "none",
-                  background: (d as { highlight?: boolean }).highlight ? "rgba(16,185,129,0.08)" : "transparent",
-                }}
-              >
-                <span style={{ color: "var(--text-muted)" }}>{d.icon}</span>
-                <span className="text-xs font-semibold" style={{ color: "var(--text-muted)", width: 65, flexShrink: 0 }}>
-                  {d.label}
-                </span>
-                <span
-                  className="text-xs font-medium flex-1 truncate"
-                  style={{ color: (d as { critical?: boolean }).critical ? "var(--crimson)" : "var(--text-primary)" }}
-                  title={d.value}
-                >
-                  {d.value}
-                </span>
-              </div>
+                  background: rightTab === t.key ? "var(--indigo)" : "transparent",
+                  color: rightTab === t.key ? "white" : "var(--text-muted)",
+                }}>
+                {t.icon}{t.label}
+                {t.key === "audit" && auditResult && (
+                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--emerald)", flexShrink: 0 }} />
+                )}
+              </button>
             ))}
           </div>
 
-          {/* AI Quality Scorecard */}
+          {/* DETAILS TAB */}
+          {rightTab === "details" && (
+            <div className="glass-card p-4">
+              <p className="text-xs font-bold mb-3" style={{ color: "var(--text-muted)" }}>TICKET DETAILS</p>
+              {[
+                { label: "Customer", value: ticket.customer_name || "Unknown", icon: <User size={12} /> },
+                { label: "Email",    value: ticket.customer_email || "—",      icon: <MessageSquare size={12} /> },
+                {
+                  label: "Agent",
+                  value: assignedAgent?.name || ticket.agent_name || "Unassigned",
+                  icon: <Tag size={12} />,
+                  highlight: !!assignedAgent,
+                  action: !assignedAgent && !ticket.agent_name ? (
+                    <button onClick={() => routingMutation.mutate()}
+                      disabled={routingMutation.isPending}
+                      className="text-xs px-2 py-0.5 rounded-md font-semibold flex items-center gap-1"
+                      style={{ background: "rgba(99,102,241,0.12)", color: "var(--indigo)", border: "1px solid rgba(99,102,241,0.2)" }}>
+                      {routingMutation.isPending ? <Loader2 size={9} className="animate-spin" /> : <Zap size={9} />}
+                      Assign
+                    </button>
+                  ) : null,
+                },
+                { label: "Channel",  value: capitalize(ticket.channel),       icon: <Tag size={12} /> },
+                { label: "Source",   value: capitalize(ticket.source || "manual"), icon: <Info size={12} /> },
+                { label: "Created",  value: formatDate(ticket.created_at),    icon: <Clock size={12} /> },
+                {
+                  label: "SLA",
+                  value: ticket.sla_breach_at ? formatDate(ticket.sla_breach_at) : "No breach",
+                  icon: <AlertCircle size={12} />,
+                  critical: !!ticket.sla_breach_at,
+                },
+              ].map((d, i, arr) => (
+                <div key={i} className="flex items-center gap-2 py-2.5 px-2 rounded-lg"
+                  style={{
+                    borderBottom: i < arr.length - 1 ? "1px solid var(--border)" : "none",
+                    background: (d as { highlight?: boolean }).highlight ? "rgba(16,185,129,0.06)" : "transparent",
+                  }}>
+                  <span style={{ color: "var(--text-muted)", flexShrink: 0 }}>{d.icon}</span>
+                  <span className="text-xs font-semibold" style={{ color: "var(--text-muted)", width: 58, flexShrink: 0 }}>
+                    {d.label}
+                  </span>
+                  <span className="text-xs font-medium flex-1 truncate"
+                    style={{ color: (d as { critical?: boolean }).critical ? "var(--crimson)" : "var(--text-primary)" }}
+                    title={String(d.value)}>
+                    {d.value}
+                  </span>
+                  {(d as { action?: React.ReactNode }).action}
+                </div>
+              ))}
+
+              {/* Tags row */}
+              {(intentAnalysis?.tags?.length ?? 0) > 0 && (
+                <div className="mt-3 pt-3" style={{ borderTop: "1px solid var(--border)" }}>
+                  <p className="text-xs font-semibold mb-2" style={{ color: "var(--text-muted)" }}>TAGS</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {intentAnalysis!.tags!.map((tag, i) => (
+                      <span key={i} className="text-xs px-2 py-0.5 rounded-full font-medium"
+                        style={{ background: "rgba(99,102,241,0.1)", color: "var(--indigo)" }}>
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Compliance Flags summary */}
+              {(complianceFlags.length > 0 || (ticket.compliance_flags?.length ?? 0) > 0) && (
+                <div className="mt-3 pt-3" style={{ borderTop: "1px solid var(--border)" }}>
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <ShieldAlert size={12} style={{ color: "var(--crimson)" }} />
+                    <p className="text-xs font-semibold" style={{ color: "var(--crimson)" }}>COMPLIANCE FLAGS</p>
+                    <span className="text-xs px-1.5 py-0.5 rounded-full font-bold ml-auto"
+                      style={{ background: "rgba(239,68,68,0.12)", color: "var(--crimson)" }}>
+                      {complianceFlags.length || ticket.compliance_flags?.length || 0} issue(s)
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    {(complianceFlags.length > 0 ? complianceFlags : ticket.compliance_flags || []).map((flag, i) => {
+                      const sevColors: Record<string, string> = { critical: "var(--crimson)", high: "var(--amber)", medium: "var(--indigo)", low: "var(--emerald)" };
+                      const c = sevColors[flag.severity] || "var(--text-muted)";
+                      return (
+                        <div key={flag.id || `flag-${i}`} className="p-2 rounded-lg text-xs"
+                          style={{ background: c + "12", border: `1px solid ${c}30` }}>
+                          <div className="flex items-center gap-1.5 mb-0.5">
+                            <span className="font-bold" style={{ color: c }}>{capitalize(flag.flag_type.replace(/_/g, " "))}</span>
+                            <span className="px-1 rounded font-semibold ml-auto" style={{ background: c + "20", color: c }}>{capitalize(flag.severity)}</span>
+                          </div>
+                          <p style={{ color: "var(--text-muted)" }}>{flag.description}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* LIVE CHAT TAB */}
+          {rightTab === "chat" && (
+            <div style={{ height: 480 }}>
+              <LiveChatPanel ticketId={ticket.id} source={ticket.source} assignedAgentName={assignedAgent?.name || ticket.agent_name} />
+            </div>
+          )}
+
+          {/* AUDIT TAB */}
+          {rightTab === "audit" && (
+            <>
           {auditMutation.isPending && (
             <div className="glass-card p-6 flex flex-col items-center gap-3"
               style={{ border: "1px solid rgba(99,102,241,0.2)" }}>
@@ -1085,389 +1234,23 @@ export default function TicketDetailPage() {
           )}
 
           {!audit && !auditMutation.isPending && (
-            <div className="glass-card p-6 flex flex-col items-center gap-2 text-center"
+            <div className="glass-card p-8 flex flex-col items-center gap-3 text-center"
               style={{ border: "1px dashed var(--border)" }}>
-              <Brain size={28} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                No audit yet. Click <strong>AI Audit</strong> to analyze this ticket.
-              </p>
-            </div>
-          )}
-
-          {/* Compliance Flags */}
-          {(complianceFlags.length > 0 || (ticket.compliance_flags?.length ?? 0) > 0) && (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
-              className="glass-card p-4 relative overflow-hidden"
-              style={{ border: "1px solid rgba(239,68,68,0.3)", background: "linear-gradient(135deg, rgba(239,68,68,0.08) 0%, rgba(168,85,247,0.05) 100%)" }}
-            >
-              {/* Animated background */}
-              <div
-                className="absolute inset-0 opacity-20"
-                style={{
-                  background: "radial-gradient(circle at 80% 20%, rgba(239,68,68,0.2) 0%, transparent 50%)",
-                  animation: "pulse 4s ease-in-out infinite",
-                }}
-              />
-
-              <div className="relative z-10">
-                {/* Header with Risk Summary */}
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <div className="p-2 rounded-lg" style={{ background: "rgba(239,68,68,0.15)" }}>
-                      <ShieldAlert size={16} style={{ color: "var(--crimson)" }} />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
-                        COMPLIANCE RISK
-                      </p>
-                      <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-                        {complianceFlags.length || ticket.compliance_flags?.length || 0} violation(s) detected
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Risk Meter */}
-                {(complianceFlags.length > 0 || (ticket.compliance_flags?.length ?? 0) > 0) && (
-                  <div className="mb-4 p-3 rounded-lg" style={{ background: "rgba(0,0,0,0.2)" }}>
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
-                        RISK LEVEL
-                      </p>
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full"
-                        style={{
-                          background: "rgba(239,68,68,0.2)",
-                          color: "var(--crimson)"
-                        }}>
-                        {complianceFlags.length > 0 ? complianceFlags[0].severity : ticket.compliance_flags?.[0]?.severity || "unknown"}
-                      </span>
-                    </div>
-                    <div className="flex gap-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
-                      {["critical", "high", "medium", "low"].map((sev) => {
-                        const allFlags = [...complianceFlags, ...(ticket.compliance_flags || [])];
-                        const count = allFlags.filter(f => f.severity === sev).length;
-                        const colors: Record<string, string> = {
-                          critical: "var(--crimson)",
-                          high: "var(--amber)",
-                          medium: "var(--indigo)",
-                          low: "var(--emerald)",
-                        };
-                        return count > 0 ? (
-                          <motion.div
-                            key={sev}
-                            initial={{ width: 0 }}
-                            animate={{ width: `${(count / (allFlags.length || 1)) * 100}%` }}
-                            transition={{ duration: 0.6, delay: 0.1 }}
-                            style={{ background: colors[sev] }}
-                          />
-                        ) : null;
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {/* Flags List */}
-                <div className="flex flex-col gap-2">
-                  {(complianceFlags.length > 0 ? complianceFlags : ticket.compliance_flags || []).map((flag, i) => {
-                    const severityColors: Record<string, { bg: string; border: string; text: string }> = {
-                      critical: { bg: "rgba(239,68,68,0.1)", border: "rgba(239,68,68,0.3)", text: "var(--crimson)" },
-                      high: { bg: "rgba(245,158,11,0.1)", border: "rgba(245,158,11,0.3)", text: "var(--amber)" },
-                      medium: { bg: "rgba(99,102,241,0.1)", border: "rgba(99,102,241,0.3)", text: "var(--indigo)" },
-                      low: { bg: "rgba(16,185,129,0.1)", border: "rgba(16,185,129,0.3)", text: "var(--emerald)" },
-                    };
-                    const colors = severityColors[flag.severity] || severityColors.low;
-                    const isExpanded = expandedFlagId === (flag.id || `flag-${i}`);
-
-                    return (
-                      <motion.div
-                        key={flag.id || `flag-${i}`}
-                        initial={{ opacity: 0, x: -8 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: i * 0.05 }}
-                        className="rounded-lg overflow-hidden"
-                        style={{ background: colors.bg, border: `1px solid ${colors.border}` }}
-                      >
-                        <button
-                          onClick={() => setExpandedFlagId(isExpanded ? null : (flag.id || `flag-${i}`))}
-                          className="w-full p-3 flex items-start gap-2 hover:opacity-80 transition-opacity"
-                        >
-                          <div className="p-1 rounded mt-0.5" style={{ background: colors.text + "20" }}>
-                            <AlertCircle size={12} style={{ color: colors.text, flexShrink: 0 }} />
-                          </div>
-                          <div className="flex-1 text-left">
-                            <p className="text-xs font-bold" style={{ color: colors.text }}>
-                              {capitalize(flag.flag_type.replace(/_/g, " "))}
-                            </p>
-                            <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
-                              {flag.description}
-                            </p>
-                          </div>
-                          <span className="text-xs px-1.5 py-0.5 rounded font-semibold flex-shrink-0"
-                            style={{ background: colors.text + "20", color: colors.text }}>
-                            {capitalize(flag.severity)}
-                          </span>
-                          {isExpanded ? <ChevronUp size={12} style={{ color: "var(--text-muted)" }} /> : <ChevronDown size={12} style={{ color: "var(--text-muted)" }} />}
-                        </button>
-
-                        {/* Expanded Details */}
-                        <AnimatePresence>
-                          {isExpanded && (
-                            <motion.div
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: "auto", opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              transition={{ duration: 0.2 }}
-                              className="overflow-hidden border-t"
-                              style={{ borderColor: colors.border }}
-                            >
-                              <div className="p-3 space-y-2">
-                                {flag.evidence && (
-                                  <div>
-                                    <p className="text-xs font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
-                                      EVIDENCE
-                                    </p>
-                                    <p className="text-xs p-2 rounded italic" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
-                                      "{flag.evidence}"
-                                    </p>
-                                  </div>
-                                )}
-                                {flag.evidence_location && (
-                                  <div>
-                                    <p className="text-xs font-semibold mb-1" style={{ color: "var(--text-muted)" }}>
-                                      LOCATION
-                                    </p>
-                                    <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                                      {flag.evidence_location}
-                                    </p>
-                                  </div>
-                                )}
-                                {flag.is_resolved && (
-                                  <div className="flex items-center gap-2 p-2 rounded" style={{ background: "rgba(16,185,129,0.1)" }}>
-                                    <CheckCircle2 size={12} style={{ color: "var(--emerald)" }} />
-                                    <span className="text-xs font-semibold" style={{ color: "var(--emerald)" }}>
-                                      Resolved
-                                    </span>
-                                  </div>
-                                )}
-                              </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </motion.div>
-                    );
-                  })}
-                </div>
+              <Brain size={32} style={{ color: "var(--text-muted)", opacity: 0.35 }} />
+              <div>
+                <p className="text-sm font-semibold" style={{ color: "var(--text-secondary)" }}>No audit yet</p>
+                <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>Click the AI Audit button to analyze this ticket</p>
               </div>
-            </motion.div>
-          )}
-
-          {complianceMutation.isPending && (
-            <div className="glass-card p-6 flex flex-col items-center gap-3"
-              style={{ border: "1px solid rgba(239,68,68,0.2)" }}>
-              <Loader2 size={24} className="animate-spin" style={{ color: "var(--crimson)" }} />
-              <p className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                Checking compliance…
-              </p>
+              <button onClick={() => { auditMutation.mutate(); }}
+                className="btn-primary text-xs py-2 px-4 flex items-center gap-1.5 mt-1">
+                <Brain size={11} /> Run AI Audit
+              </button>
             </div>
           )}
-
-          {!complianceMutation.isPending && complianceFlags.length === 0 && (ticket.compliance_flags?.length ?? 0) === 0 && (
-            <div className="glass-card p-6 flex flex-col items-center gap-2 text-center"
-              style={{ border: "1px dashed var(--border)" }}>
-              <Shield size={28} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                No compliance issues. Click <strong>Check Compliance</strong> to analyze this ticket.
-              </p>
-            </div>
+          </>
           )}
 
-          {/* Sentiment Shift Insight Card */}
-          {sentimentMutation.isPending && (
-            <div className="glass-card p-6 flex flex-col items-center gap-3"
-              style={{ border: "1px solid rgba(236,72,153,0.2)" }}>
-              <Loader2 size={24} className="animate-spin" style={{ color: "#EC4899" }} />
-              <p className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
-                Analyzing sentiment…
-              </p>
-            </div>
-          )}
 
-          {sentimentAnalysis && !sentimentMutation.isPending && (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4 }}
-              className="glass-card p-4 relative overflow-hidden"
-              style={{ border: "1px solid rgba(236,72,153,0.3)", background: "linear-gradient(135deg, rgba(236,72,153,0.08) 0%, rgba(168,85,247,0.05) 100%)" }}
-            >
-              {/* Animated background */}
-              <div
-                className="absolute inset-0 opacity-20"
-                style={{
-                  background: "radial-gradient(circle at 80% 20%, rgba(236,72,153,0.2) 0%, transparent 50%)",
-                  animation: "pulse 4s ease-in-out infinite",
-                }}
-              />
-
-              <div className="relative z-10">
-                {/* Header */}
-                <div className="flex items-center gap-2 mb-4">
-                  <div className="p-2 rounded-lg" style={{ background: "rgba(236,72,153,0.15)" }}>
-                    <Heart size={16} style={{ color: "#EC4899" }} />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
-                      SENTIMENT INSIGHTS
-                    </p>
-                    <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-                      Emotional analysis summary
-                    </p>
-                  </div>
-                </div>
-
-                {/* Overall Sentiment Display */}
-                <div className="mb-4 p-4 rounded-xl" style={{ background: "rgba(236,72,153,0.12)", border: "1px solid rgba(236,72,153,0.2)" }}>
-                  <div className="flex items-center gap-3">
-                    <div className="p-3 rounded-lg" style={{ background: "#EC4899", color: "white" }}>
-                      <Heart size={20} />
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
-                        OVERALL SENTIMENT
-                      </p>
-                      <p className="text-lg font-bold mt-1" style={{ color: "#EC4899" }}>
-                        {capitalize(sentimentAnalysis.overall_sentiment)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
-                        Score
-                      </p>
-                      <p className="text-lg font-bold mt-1" style={{ color: "#EC4899" }}>
-                        {Math.round(sentimentAnalysis.overall_score * 100)}%
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Metrics Grid */}
-                <div className="grid grid-cols-2 gap-3 mb-4">
-                  {/* Frustration Level */}
-                  <div className="p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.2)" }}>
-                    <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
-                      FRUSTRATION
-                    </p>
-                    <div className="flex items-center gap-2 mt-2">
-                      <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
-                        <motion.div
-                          className="h-full rounded-full"
-                          initial={{ width: 0 }}
-                          animate={{ width: `${sentimentAnalysis.frustration_detected * 100}%` }}
-                          transition={{ duration: 0.8, delay: 0.2 }}
-                          style={{ background: "var(--amber)" }}
-                        />
-                      </div>
-                      <span className="text-sm font-bold" style={{ color: "var(--amber)", minWidth: 32 }}>
-                        {Math.round(sentimentAnalysis.frustration_detected * 100)}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Escalation Likelihood */}
-                  <div className="p-3 rounded-lg" style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)" }}>
-                    <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
-                      ESCALATION RISK
-                    </p>
-                    <div className="flex items-center gap-2 mt-2">
-                      <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
-                        <motion.div
-                          className="h-full rounded-full"
-                          initial={{ width: 0 }}
-                          animate={{ width: `${sentimentAnalysis.escalation_likelihood * 100}%` }}
-                          transition={{ duration: 0.8, delay: 0.3 }}
-                          style={{ background: "var(--crimson)" }}
-                        />
-                      </div>
-                      <span className="text-sm font-bold" style={{ color: "var(--crimson)", minWidth: 32 }}>
-                        {Math.round(sentimentAnalysis.escalation_likelihood * 100)}%
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Empathy Score */}
-                {sentimentAnalysis.agent_empathy_score !== undefined && (
-                  <div className="mb-4 p-3 rounded-lg" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.2)" }}>
-                    <div className="flex items-center justify-between mb-2">
-                      <p className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
-                        AGENT EMPATHY SCORE
-                      </p>
-                      <span className="text-sm font-bold" style={{ color: "var(--emerald)" }}>
-                        {Math.round(sentimentAnalysis.agent_empathy_score * 100)}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
-                      <motion.div
-                        className="h-full rounded-full"
-                        initial={{ width: 0 }}
-                        animate={{ width: `${sentimentAnalysis.agent_empathy_score * 100}%` }}
-                        transition={{ duration: 0.8, delay: 0.4 }}
-                        style={{ background: "var(--emerald)" }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Frustration Triggers */}
-                {sentimentAnalysis.frustration_triggers.length > 0 && (
-                  <div className="mb-3">
-                    <p className="text-xs font-semibold mb-2" style={{ color: "var(--text-muted)" }}>
-                      FRUSTRATION TRIGGERS
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {sentimentAnalysis.frustration_triggers.slice(0, 3).map((trigger, i) => (
-                        <span
-                          key={i}
-                          className="text-xs px-2.5 py-1 rounded-full font-semibold"
-                          style={{ background: "rgba(245,158,11,0.15)", color: "var(--amber)" }}
-                        >
-                          {trigger}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Empathy Evidence */}
-                {sentimentAnalysis.empathy_evidence.length > 0 && (
-                  <div className="p-3 rounded-lg flex items-start gap-2" style={{ background: "rgba(16,185,129,0.08)" }}>
-                    <CheckCircle2 size={14} style={{ color: "var(--emerald)", marginTop: 2, flexShrink: 0 }} />
-                    <div>
-                      <p className="text-xs font-semibold" style={{ color: "var(--emerald)" }}>
-                        POSITIVE EMPATHY SIGNALS
-                      </p>
-                      <p className="text-xs mt-1" style={{ color: "var(--text-secondary)" }}>
-                        {sentimentAnalysis.empathy_evidence.slice(0, 2).join(" • ")}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          )}
-
-          {!sentimentMutation.isPending && !sentimentAnalysis && (
-            <div className="glass-card p-6 flex flex-col items-center gap-2 text-center"
-              style={{ border: "1px dashed var(--border)" }}>
-              <Heart size={28} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                No sentiment analysis yet. Click <strong>Analyze Sentiment</strong> to analyze this ticket.
-              </p>
-            </div>
-          )}
         </div>
       </div>
     </div>

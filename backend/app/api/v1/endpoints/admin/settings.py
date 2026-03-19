@@ -96,6 +96,45 @@ async def create_model(
     return model
 
 
+@router.put("/models/reorder", status_code=200)
+async def reorder_models(
+    payload: List[dict] = Body(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """
+    Reorder model priorities.
+    Payload: [{"id": "uuid", "priority": 1}, ...]
+    IMPORTANT: This must be registered BEFORE PUT /models/{model_id} to avoid
+    FastAPI routing "reorder" as a UUID path param.
+    """
+    for item in payload:
+        model_id = item.get("id")
+        priority = item.get("priority")
+
+        if not model_id or priority is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Each item must have 'id' and 'priority'",
+            )
+
+        stmt = select(AIModelConfig).where(AIModelConfig.id == model_id)
+        result = await db.execute(stmt)
+        model = result.scalar_one_or_none()
+
+        if not model:
+            raise HTTPException(status_code=404, detail=f"Model {model_id} not found")
+
+        model.priority = priority
+
+    await log_action(
+        db, "ai_models.reordered", "ai_model", "batch", user_id=current_user.id,
+    )
+    ModelOrchestrator.invalidate_cache()
+    await db.commit()
+    return {"status": "success"}
+
+
 @router.put("/models/{model_id}", response_model=AIModelConfigResponse)
 async def update_model(
     model_id: UUID,
@@ -205,50 +244,6 @@ async def test_model(
         test_result["model_name"] = model.display_name
 
     return test_result
-
-
-@router.put("/models/reorder", status_code=200)
-async def reorder_models(
-    payload: List[dict] = Body(...),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_admin),
-):
-    """
-    Reorder model priorities.
-    Payload: [{"id": "uuid", "priority": 1}, ...]
-    """
-    for item in payload:
-        model_id = item.get("id")
-        priority = item.get("priority")
-
-        if not model_id or priority is None:
-            raise HTTPException(
-                status_code=400,
-                detail="Each item must have 'id' and 'priority'",
-            )
-
-        stmt = select(AIModelConfig).where(AIModelConfig.id == model_id)
-        result = await db.execute(stmt)
-        model = result.scalar_one_or_none()
-
-        if not model:
-            raise HTTPException(status_code=404, detail=f"Model {model_id} not found")
-
-        model.priority = priority
-
-    await log_action(
-        db,
-        "ai_models.reordered",
-        "ai_model",
-        "batch",
-        user_id=current_user.id,
-    )
-
-    # Invalidate cache
-    ModelOrchestrator.invalidate_cache()
-
-    await db.commit()
-    return {"status": "success"}
 
 
 # ============================================================================

@@ -19,6 +19,7 @@ class TicketMessageCreate(BaseModel):
 class TicketMessageResponse(BaseModel):
     id: UUID
     sender_type: str
+    sender_name: Optional[str] = None
     content: str
     content_masked: Optional[str] = None
     is_internal_note: bool
@@ -68,6 +69,18 @@ class TicketResponse(BaseModel):
     sla_breach_at: Optional[datetime] = None
     first_response_at: Optional[datetime] = None
     resolved_at: Optional[datetime] = None
+    agent_id: Optional[UUID]
+    detected_intent: Optional[CustomerIntent]
+    escalation_risk: Optional[float]
+    is_repeat_issue: bool
+    is_high_value_customer: bool
+    sla_breach_risk: Optional[float]
+    tags: List[str]
+    sla_deadline: Optional[datetime]
+    first_response_at: Optional[datetime]
+    resolved_at: Optional[datetime]
+    source: Optional[str] = "manual"
+    integration_id: Optional[UUID] = None
     created_at: datetime
     updated_at: datetime
 

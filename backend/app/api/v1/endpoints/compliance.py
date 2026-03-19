@@ -188,6 +188,42 @@ async def get_stats(
     }
 
 
+@router.get("/score-averages", response_model=Dict[str, Any])
+async def get_score_averages(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_supervisor),
+):
+    """Average audit score per criterion across all audited tickets."""
+    from app.models.audit import TicketAuditScore
+    result = await db.execute(
+        select(
+            func.avg(TicketAuditScore.accuracy_score),
+            func.avg(TicketAuditScore.empathy_score),
+            func.avg(TicketAuditScore.compliance_score),
+            func.avg(TicketAuditScore.response_time_score),
+            func.avg(TicketAuditScore.resolution_score),
+            func.avg(TicketAuditScore.clarity_score),
+            func.avg(TicketAuditScore.greeting_score),
+            func.avg(TicketAuditScore.closure_score),
+        )
+    )
+    row = result.one()
+
+    def _round(v: float | None) -> float:
+        return round(v, 1) if v is not None else 0.0
+
+    return {
+        "accuracy":      _round(row[0]),
+        "empathy":       _round(row[1]),
+        "policy":        _round(row[2]),
+        "responsiveness": _round(row[3]),
+        "resolution":    _round(row[4]),
+        "clarity":       _round(row[5]),
+        "greeting":      _round(row[6]),
+        "closure":       _round(row[7]),
+    }
+
+
 @router.get("/report", response_model=ComplianceReportResponse)
 async def get_report(
     db: AsyncSession = Depends(get_db),

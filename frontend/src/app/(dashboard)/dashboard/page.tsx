@@ -42,20 +42,20 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col gap-6">
       {/* KPI Row */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="stat-grid">
         <StatCard
           label="Total Tickets"
           value={overview?.total_tickets ?? 0}
           icon={Ticket}
           color="#6366F1"
-          trend={12.5}
+          trend={overview?.ticket_trend}
         />
         <StatCard
           label="Total Calls"
           value={overview?.total_calls ?? 0}
           icon={PhoneCall}
           color="#38BDF8"
-          trend={-3.2}
+          trend={overview?.call_trend}
         />
         <StatCard
           label="Avg Quality Score"
@@ -63,7 +63,7 @@ export default function DashboardPage() {
           suffix="/ 100"
           icon={TrendingUp}
           color="#10B981"
-          trend={4.1}
+          trend={overview?.score_trend}
         />
         <StatCard
           label="Escalation Rate"
@@ -71,7 +71,7 @@ export default function DashboardPage() {
           icon={AlertTriangle}
           color="#EF4444"
           isPercent
-          trend={-1.8}
+          trend={overview?.escalation_trend}
         />
       </div>
 
@@ -188,7 +188,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Quick stats row */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="glass-card p-4 flex items-center gap-4">
           <div
             className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"

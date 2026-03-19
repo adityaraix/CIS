@@ -11,6 +11,12 @@ from sqlalchemy.dialects.postgresql import UUID, ARRAY
 from sqlalchemy.orm import relationship
 import enum
 
+# Ticket source constants (not an Enum to avoid extra PG type)
+TICKET_SOURCE_MANUAL = "manual"
+TICKET_SOURCE_WEBHOOK = "webhook"
+TICKET_SOURCE_WIDGET = "widget"
+TICKET_SOURCE_WEBSOCKET = "websocket"
+
 from app.core.database import Base
 from app.models.base import TimestampMixin, UUIDPrimaryKeyMixin
 
@@ -81,9 +87,14 @@ class Ticket(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     first_response_at = Column(DateTime(timezone=True), nullable=True)
     resolved_at = Column(DateTime(timezone=True), nullable=True)
 
+    # Integration tracking
+    source = Column(String(20), default=TICKET_SOURCE_MANUAL, nullable=False)
+    integration_id = Column(UUID(as_uuid=True), ForeignKey("company_integrations.id"), nullable=True)
+
     # Relationships
     customer = relationship("Customer", back_populates="tickets")
     assigned_agent = relationship("User", back_populates="assigned_tickets")
+    integration = relationship("CompanyIntegration", back_populates="tickets", foreign_keys=[integration_id])
     messages = relationship("TicketMessage", back_populates="ticket", order_by="TicketMessage.created_at")
     audit_score = relationship("TicketAuditScore", back_populates="ticket", uselist=False)
     sentiment_analysis = relationship("SentimentAnalysis", back_populates="ticket", uselist=False)
@@ -97,6 +108,7 @@ class TicketMessage(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     ticket_id = Column(UUID(as_uuid=True), ForeignKey("tickets.id"), nullable=False)
     sender_type = Column(String(20), nullable=False)  # "customer" or "agent"
     sender_id = Column(UUID(as_uuid=True), nullable=True)  # User ID if agent
+    sender_name = Column(String(255), nullable=True)  # Display name for history
     content = Column(Text, nullable=False)
     content_masked = Column(Text, nullable=True)  # PII-masked version
     is_internal_note = Column(Boolean, default=False)

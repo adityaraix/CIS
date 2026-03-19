@@ -96,7 +96,7 @@ export default function CustomersPage() {
   return (
     <div className="flex flex-col gap-5">
       {/* Stats */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="stat-grid">
         {[
           {
             label: "Total Customers",

@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   LayoutDashboard, Ticket, PhoneCall, BarChart3,
   ShieldCheck, Bell, BookOpen, Settings, LogOut,
-  ChevronLeft, Zap, Users, ChevronRight,
+  ChevronLeft, Zap, Users, ChevronRight, Plug,
 } from "lucide-react";
 import { useUIStore } from "@/store/uiStore";
 import { useAuthStore } from "@/store/authStore";
@@ -28,7 +28,8 @@ const NAV_GROUPS = [
       { href: "/compliance", icon: ShieldCheck, label: "Compliance",    badge: null },
       { href: "/alerts",     icon: Bell,        label: "Alerts",        badge: "3" },
       { href: "/knowledge",  icon: BookOpen,    label: "Knowledge Base", badge: null },
-      { href: "/customers",  icon: Users,       label: "Customers",     badge: null },
+      { href: "/customers",     icon: Users,       label: "Customers",     badge: null },
+      { href: "/integrations",  icon: Plug,        label: "Integrations",  badge: null },
     ],
   },
 ];

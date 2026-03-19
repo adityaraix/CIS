@@ -8,7 +8,7 @@ import {
   Phone, Search, PhoneCall, Clock, TrendingUp,
   Mic, Play, BarChart2, Smile, Frown, Meh,
 } from "lucide-react";
-import { callsApi } from "@/lib/api";
+import { callsApi, dashboardApi } from "@/lib/api";
 import { RiskBadge } from "@/components/shared/RiskBadge";
 import { ScoreCircle } from "@/components/shared/ScoreCircle";
 import { formatDate, formatTime, timeAgo, capitalize } from "@/lib/utils";
@@ -64,6 +64,11 @@ export default function CallsPage() {
       callsApi.list({ page, page_size: 15 }).then((r) => r.data),
   });
 
+  const { data: sentimentDist } = useQuery({
+    queryKey: ["calls-sentiment-dist"],
+    queryFn: () => dashboardApi.sentimentDistribution().then((r) => r.data as Record<string, number>),
+  });
+
   const calls: Call[] = (data as { items?: Call[] })?.items || [];
   const total: number = (data as { total?: number })?.total || 0;
   const totalPages = Math.ceil(total / 15);
@@ -92,39 +97,35 @@ export default function CallsPage() {
   return (
     <div className="flex flex-col gap-5">
       {/* Stats Row */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="stat-grid">
         {[
           {
             label: "Total Calls",
             value: total,
             color: "var(--indigo)",
             icon: <PhoneCall size={16} />,
-            trend: "+12%",
-            up: true,
+            trend: null,
           },
           {
             label: "Avg Duration",
             value: formatDuration(avgDuration),
             color: "var(--text-primary)",
             icon: <Clock size={16} />,
-            trend: "-5%",
-            up: false,
+            trend: null,
           },
           {
             label: "Escalated",
             value: calls.filter((c) => c.escalated).length,
             color: "var(--crimson)",
             icon: <TrendingUp size={16} />,
-            trend: "+3",
-            up: false,
+            trend: null,
           },
           {
             label: "Transcribed",
             value: calls.filter((c) => c.transcript_summary).length,
             color: "var(--emerald)",
             icon: <Mic size={16} />,
-            trend: "100%",
-            up: true,
+            trend: null,
           },
         ].map((s, i) => (
           <motion.div
@@ -141,12 +142,11 @@ export default function CallsPage() {
               >
                 {s.icon}
               </div>
-              <span
-                className="text-xs font-semibold"
-                style={{ color: s.up ? "var(--emerald)" : "var(--crimson)" }}
-              >
-                {s.trend}
-              </span>
+              {s.trend !== null && (
+                <span className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+                  {s.trend}
+                </span>
+              )}
             </div>
             <p className="font-mono font-bold text-2xl" style={{ color: s.color }}>
               {s.value}
@@ -168,14 +168,15 @@ export default function CallsPage() {
         </div>
         <div className="flex gap-3 flex-wrap">
           {[
-            { label: "Very Positive", key: "very_positive", color: "#10B981", count: 8 },
-            { label: "Positive", key: "positive", color: "#6366F1", count: 23 },
-            { label: "Neutral", key: "neutral", color: "#94A3B8", count: 31 },
-            { label: "Negative", key: "negative", color: "#F59E0B", count: 11 },
-            { label: "Very Negative", key: "very_negative", color: "#EF4444", count: 4 },
+            { label: "Very Positive", key: "very_positive", color: "#10B981" },
+            { label: "Positive",      key: "positive",      color: "#6366F1" },
+            { label: "Neutral",       key: "neutral",       color: "#94A3B8" },
+            { label: "Negative",      key: "negative",      color: "#F59E0B" },
+            { label: "Very Negative", key: "very_negative", color: "#EF4444" },
           ].map((s) => {
-            const total = 8 + 23 + 31 + 11 + 4;
-            const pct = Math.round((s.count / total) * 100);
+            const count = sentimentDist?.[s.key] ?? 0;
+            const distTotal = Object.values(sentimentDist ?? {}).reduce((a, b) => a + b, 0);
+            const pct = distTotal > 0 ? Math.round((count / distTotal) * 100) : 0;
             return (
               <button
                 key={s.key}
@@ -190,7 +191,7 @@ export default function CallsPage() {
                 }}
               >
                 <p className="font-mono font-bold text-xl" style={{ color: s.color }}>
-                  {s.count}
+                  {count}
                 </p>
                 <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
                   {s.label}

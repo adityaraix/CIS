@@ -143,6 +143,7 @@ export const complianceApi = {
     api.patch(`/compliance/flags/${id}/resolve`, { resolution_notes: notes }),
   reopenFlag: (id: string) => api.patch(`/compliance/flags/${id}/reopen`),
   getStats: (days = 30) => api.get("/compliance/stats", { params: { days } }),
+  getScoreAverages: () => api.get("/compliance/score-averages"),
   getReport: () => api.get("/compliance/report"),
 };
 
@@ -174,6 +175,16 @@ export const searchApi = {
 export const coachingApi = {
   notes: (agentId: string) => api.get(`/coaching/notes/${agentId}`),
   generatePlan: (agentId: string) => api.post(`/coaching/generate-plan/${agentId}`),
+};
+
+// ── Integrations (Phase 1-3) ──────────────────────────
+export const integrationsApi = {
+  list: () => api.get("/admin/integrations/"),
+  get: (id: string) => api.get(`/admin/integrations/${id}`),
+  create: (data: unknown) => api.post("/admin/integrations/", data),
+  update: (id: string, data: unknown) => api.put(`/admin/integrations/${id}`, data),
+  deactivate: (id: string) => api.delete(`/admin/integrations/${id}`),
+  regenerateKey: (id: string) => api.post(`/admin/integrations/${id}/regenerate-key`),
 };
 
 // ── Admin Settings ────────────────────────────────────

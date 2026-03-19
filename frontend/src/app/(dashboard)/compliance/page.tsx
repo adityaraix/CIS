@@ -77,6 +77,11 @@ export default function CompliancePage() {
     queryFn: () => complianceApi.getStats(30).then((r) => r.data),
   });
 
+  const { data: scoreAvg } = useQuery({
+    queryKey: ["compliance-score-averages"],
+    queryFn: () => complianceApi.getScoreAverages().then((r) => r.data as Record<string, number>),
+  });
+
   const resolveMutation = useMutation({
     mutationFn: ({ id, notes }: { id: string; notes: string }) =>
       complianceApi.resolveFlag(id, notes),
@@ -108,12 +113,12 @@ export default function CompliancePage() {
   const totalCount = stats?.total_flags ?? (flags as ComplianceFlag[]).length;
 
   const radarData = [
-    { criteria: "Accuracy", value: 82 },
-    { criteria: "Empathy", value: 74 },
-    { criteria: "Policy", value: 91 },
-    { criteria: "PII Safety", value: 68 },
-    { criteria: "Escalation", value: 85 },
-    { criteria: "Resolution", value: 79 },
+    { criteria: "Accuracy",      value: scoreAvg?.accuracy       ?? 0 },
+    { criteria: "Empathy",       value: scoreAvg?.empathy        ?? 0 },
+    { criteria: "Policy",        value: scoreAvg?.policy         ?? 0 },
+    { criteria: "Responsive",    value: scoreAvg?.responsiveness ?? 0 },
+    { criteria: "Resolution",    value: scoreAvg?.resolution     ?? 0 },
+    { criteria: "Clarity",       value: scoreAvg?.clarity        ?? 0 },
   ];
 
   const byType = stats?.by_type ?? {};
@@ -126,7 +131,7 @@ export default function CompliancePage() {
   return (
     <div className="flex flex-col gap-5">
       {/* Header Stats */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="stat-grid">
         {[
           {
             label: "Active Violations",
