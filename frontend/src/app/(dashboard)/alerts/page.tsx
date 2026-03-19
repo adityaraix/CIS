@@ -45,7 +45,7 @@ export default function AlertsPage() {
   return (
     <div className="flex flex-col gap-4">
       {/* Header stats */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="glass-card p-4 flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: "rgba(239,68,68,0.1)" }}>
             <AlertTriangle size={18} style={{ color: "var(--crimson)" }} />

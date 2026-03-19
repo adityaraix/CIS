@@ -17,8 +17,9 @@ const PAGE_TITLES: Record<string, string> = {
   "/compliance": "Trust & Compliance",
   "/alerts":     "Smart Alerts",
   "/knowledge":  "Knowledge Base",
-  "/customers":  "Customers",
-  "/settings":   "Settings",
+  "/customers":    "Customers",
+  "/settings":     "Settings",
+  "/integrations": "Integrations",
 };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {

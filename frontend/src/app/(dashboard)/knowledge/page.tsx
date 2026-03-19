@@ -129,7 +129,7 @@ export default function KnowledgePage() {
   return (
     <div className="flex flex-col gap-5">
       {/* Stats row */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="stat-grid">
         {[
           { label: "Open Gaps", value: openCount, color: "var(--amber)", icon: <AlertCircle size={16} /> },
           { label: "High Priority", value: criticalCount, color: "var(--crimson)", icon: <TrendingUp size={16} /> },

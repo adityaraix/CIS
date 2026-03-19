@@ -13,12 +13,13 @@ import {
 import { ticketsApi, copilotApi } from "@/lib/api";
 import { RiskBadge } from "@/components/shared/RiskBadge";
 import { ScoreCircle } from "@/components/shared/ScoreCircle";
+import { LiveChatPanel } from "@/components/shared/LiveChatPanel";
 import { formatDate, capitalize, timeAgo } from "@/lib/utils";
 
 type Message = {
   id: string;
   sender_type: "customer" | "agent" | "system";
-  sender_name: string;
+  sender_name?: string | null;
   content: string;
   created_at: string;
 };
@@ -64,6 +65,7 @@ type Ticket = {
   status: string;
   priority: string;
   channel: string;
+  source?: string;
   customer_name: string;
   customer_email: string;
   agent_id?: string;
@@ -1093,6 +1095,11 @@ export default function TicketDetailPage() {
               </p>
             </div>
           )}
+
+          {/* Live Chat — Phase 3 */}
+          <div style={{ height: 400 }}>
+            <LiveChatPanel ticketId={ticket.id} source={ticket.source} />
+          </div>
 
           {/* Compliance Flags */}
           {(complianceFlags.length > 0 || (ticket.compliance_flags?.length ?? 0) > 0) && (

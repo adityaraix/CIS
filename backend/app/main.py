@@ -4,15 +4,19 @@ Configures middleware, routers, and lifecycle events.
 """
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.database import init_db, close_db
 from app.core.logging import setup_logging
 from app.api.v1.router import api_router
+
+WIDGET_DIR = Path(__file__).parent.parent / "widget"
 
 
 @asynccontextmanager
@@ -55,6 +59,11 @@ def create_app() -> FastAPI:
 
     # API routers
     app.include_router(api_router, prefix=settings.API_V1_PREFIX)
+
+    # Serve embeddable widget JS (Phase 2)
+    # Accessible at: GET /widget/v1.js
+    if WIDGET_DIR.exists():
+        app.mount("/widget", StaticFiles(directory=str(WIDGET_DIR)), name="widget")
 
     # Health check
     @app.get("/health")

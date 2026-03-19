@@ -126,7 +126,7 @@ export default function CompliancePage() {
   return (
     <div className="flex flex-col gap-5">
       {/* Header Stats */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="stat-grid">
         {[
           {
             label: "Active Violations",

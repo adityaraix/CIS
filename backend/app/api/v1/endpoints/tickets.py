@@ -188,6 +188,7 @@ async def add_message(
         ticket_id=ticket_id,
         sender_type=payload.sender_type,
         sender_id=current_user.id if payload.sender_type == "agent" else None,
+        sender_name=current_user.full_name if payload.sender_type == "agent" else None,
         content=payload.content,
         content_masked=mask_pii(payload.content),
         is_internal_note=payload.is_internal_note,
@@ -204,12 +205,26 @@ async def get_messages(
     current_user: User = Depends(get_current_user),
 ):
     """Get all messages for a ticket."""
+    from sqlalchemy.orm import selectinload as _sel
+    ticket_result = await db.execute(
+        select(Ticket).where(Ticket.id == ticket_id).options(_sel(Ticket.customer))
+    )
+    ticket = ticket_result.scalar_one_or_none()
+    customer_name = (ticket.customer.full_name if ticket and ticket.customer else None) or "Customer"
+
     result = await db.execute(
         select(TicketMessage)
         .where(TicketMessage.ticket_id == ticket_id)
         .order_by(TicketMessage.created_at)
     )
-    return result.scalars().all()
+    messages = result.scalars().all()
+
+    # Backfill sender_name for old messages that don't have it stored
+    for msg in messages:
+        if not msg.sender_name:
+            msg.sender_name = customer_name if msg.sender_type == "customer" else "Agent"
+
+    return messages
 
 
 # ---- Audit Triggers ----

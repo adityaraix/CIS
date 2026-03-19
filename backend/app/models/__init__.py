@@ -15,6 +15,7 @@ from app.models.audit_log import AuditLog
 from app.models.alerts import ChurnAlert, SLAAlert, CustomerInsight, RiskLevel, AlertStatus, SLARiskLevel
 from app.models.reports import QualityReport, ReportType
 from app.models.knowledge_gap import KnowledgeGap, GapType, GapStatus, GapPriority
+from app.models.company_integration import CompanyIntegration, AssignmentStrategy
 
 __all__ = [
     "User", "Team", "UserRole", "AgentTier",
@@ -30,4 +31,5 @@ __all__ = [
     "ChurnAlert", "SLAAlert", "CustomerInsight", "RiskLevel", "AlertStatus", "SLARiskLevel",
     "QualityReport", "ReportType",
     "KnowledgeGap", "GapType", "GapStatus", "GapPriority",
+    "CompanyIntegration", "AssignmentStrategy",
 ]

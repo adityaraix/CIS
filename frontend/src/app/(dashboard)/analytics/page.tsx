@@ -144,7 +144,7 @@ export default function AnalyticsPage() {
           </div>
           {teamData ? (
             <>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="text-center p-3 rounded-xl" style={{ background: "var(--bg-elevated)" }}>
                   <p className="font-mono font-bold text-2xl" style={{ color: "var(--indigo)" }}>
                     {teamData.team_average}

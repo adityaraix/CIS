@@ -6,13 +6,13 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     auth, users, tickets, calls, copilot, coaching, dashboard, search, compliance, customers,
-    sla, alerts, reports, knowledge
+    sla, alerts, reports, knowledge, webhooks, ws
 )
-from app.api.v1.endpoints.admin import settings
+from app.api.v1.endpoints.admin import settings, integrations
 
 api_router = APIRouter()
 
-# Existing routers
+# Core routers
 api_router.include_router(auth.router)
 api_router.include_router(users.router)
 api_router.include_router(customers.router)
@@ -24,13 +24,16 @@ api_router.include_router(dashboard.router)
 api_router.include_router(search.router)
 api_router.include_router(compliance.router)
 
-# New feature routers (Feature 1-7)
-api_router.include_router(sla.router)  # Feature 3: SLA Breach Prediction
-api_router.include_router(alerts.router)  # Features 2 & 4: Churn Alerts & Pattern Detection
-api_router.include_router(reports.router)  # Feature 6: Quality Reports
-api_router.include_router(knowledge.router)  # Feature 7: Knowledge Gap Detector
-# Feature 1 (Smart Routing) endpoints added to tickets.router
-# Feature 5 (Team Comparison) endpoints added to dashboard.router
+# Feature routers
+api_router.include_router(sla.router)
+api_router.include_router(alerts.router)
+api_router.include_router(reports.router)
+api_router.include_router(knowledge.router)
+
+# Integration routers (Phase 1-3)
+api_router.include_router(webhooks.router)   # Phase 1: Webhook ingest + widget config
+api_router.include_router(ws.router)         # Phase 3: WebSocket chat
 
 # Admin routers
-api_router.include_router(settings.router)  # AI Model & Platform Settings
+api_router.include_router(settings.router)
+api_router.include_router(integrations.router)  # Phase 1: Integration CRUD

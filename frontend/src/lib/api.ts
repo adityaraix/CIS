@@ -176,6 +176,16 @@ export const coachingApi = {
   generatePlan: (agentId: string) => api.post(`/coaching/generate-plan/${agentId}`),
 };
 
+// ── Integrations (Phase 1-3) ──────────────────────────
+export const integrationsApi = {
+  list: () => api.get("/admin/integrations/"),
+  get: (id: string) => api.get(`/admin/integrations/${id}`),
+  create: (data: unknown) => api.post("/admin/integrations/", data),
+  update: (id: string, data: unknown) => api.put(`/admin/integrations/${id}`, data),
+  deactivate: (id: string) => api.delete(`/admin/integrations/${id}`),
+  regenerateKey: (id: string) => api.post(`/admin/integrations/${id}/regenerate-key`),
+};
+
 // ── Admin Settings ────────────────────────────────────
 export const settingsApi = {
   // AI Model Configuration

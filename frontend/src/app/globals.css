@@ -550,6 +550,20 @@ h1, h2, h3, h4, h5, h6 {
 }
 .play-pulse { animation: play-pulse 2s cubic-bezier(0.4,0,0.6,1) infinite; }
 
+/* ── Responsive card grids ──────────────────────── */
+/* Auto-fit: cards fill available width, min 200px each */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+}
+/* Auto-fit for narrow cards (reports, compact metrics) */
+.stat-grid-sm {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+}
+
 /* ── Page transition ────────────────────────────── */
 .page-enter {
   animation: page-in 0.15s ease-out both;
