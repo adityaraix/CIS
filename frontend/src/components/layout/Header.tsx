@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Search, Bell, Sparkles, X, Command } from "lucide-react";
 import { useUIStore } from "@/store/uiStore";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useAlertsSummary } from "@/hooks/useAlertsSummary";
 
 export function Header({ title }: { title?: string }) {
   const [query, setQuery] = useState("");
@@ -13,6 +14,10 @@ export function Header({ title }: { title?: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const { copilotOpen, setCopilotOpen } = useUIStore();
   const router = useRouter();
+  const { data: alertsSummary } = useAlertsSummary();
+  const headerAlertsTotal = alertsSummary?.total;
+  const showHeaderAlertsBadge =
+    typeof headerAlertsTotal === "number" && headerAlertsTotal > 0;
 
   // ⌘K / Ctrl+K shortcut
   useEffect(() => {
@@ -144,26 +149,36 @@ export function Header({ title }: { title?: string }) {
           </span>
         </div>
 
-        {/* Notifications */}
+        {/* Notifications — alerts summary */}
         <motion.button
+          type="button"
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.93 }}
+          onClick={() => router.push("/alerts")}
           className="relative w-8 h-8 rounded-xl flex items-center justify-center"
           style={{
             background: "var(--bg-elevated)",
             border: "1px solid var(--border)",
             color: "var(--text-secondary)",
           }}
+          aria-label="Open alerts"
         >
           <Bell size={14} />
-          <span
-            className="absolute top-1 right-1 w-2 h-2 rounded-full"
-            style={{
-              background: "var(--crimson)",
-              boxShadow: "0 0 6px var(--crimson)",
-              border: "1px solid var(--bg-panel)",
-            }}
-          />
+          {showHeaderAlertsBadge ? (
+            <span
+              className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-white flex items-center justify-center"
+              style={{
+                background: "var(--crimson)",
+                boxShadow: "0 0 6px var(--crimson)",
+                border: "1px solid var(--bg-panel)",
+                fontSize: "0.62rem",
+                fontWeight: 700,
+                lineHeight: 1,
+              }}
+            >
+              {headerAlertsTotal > 99 ? "99+" : headerAlertsTotal}
+            </span>
+          ) : null}
         </motion.button>
 
         {/* AI Copilot toggle */}

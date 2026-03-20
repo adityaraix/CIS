@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useUIStore } from "@/store/uiStore";
 import { useAuthStore } from "@/store/authStore";
+import { useAlertsSummary } from "@/hooks/useAlertsSummary";
 import { cn } from "@/lib/utils";
 
 const NAV_GROUPS = [
@@ -26,7 +27,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/analytics",  icon: BarChart3,   label: "Analytics",     badge: null },
       { href: "/compliance", icon: ShieldCheck, label: "Compliance",    badge: null },
-      { href: "/alerts",     icon: Bell,        label: "Alerts",        badge: "3" },
+      { href: "/alerts",     icon: Bell,        label: "Alerts",        badge: null },
       { href: "/knowledge",  icon: BookOpen,    label: "Knowledge Base", badge: null },
       { href: "/customers",     icon: Users,       label: "Customers",     badge: null },
       { href: "/integrations",  icon: Plug,        label: "Integrations",  badge: null },
@@ -46,6 +47,7 @@ export function Sidebar() {
   const router = useRouter();
   const { sidebarCollapsed, toggleSidebar } = useUIStore();
   const { user, clearAuth } = useAuthStore();
+  const { data: alertsSummary } = useAlertsSummary();
 
   const handleLogout = () => {
     clearAuth();
@@ -125,6 +127,12 @@ export function Sidebar() {
 
             {group.items.map(({ href, icon: Icon, label, badge }) => {
               const active = pathname === href || pathname.startsWith(href + "/");
+              const alertsTotal = alertsSummary?.total;
+              const alertsBadge =
+                href === "/alerts" && typeof alertsTotal === "number" && alertsTotal > 0
+                  ? String(alertsTotal)
+                  : null;
+              const displayBadge = alertsBadge ?? badge;
               return (
                 <div key={href} className="sidebar-item-wrap">
                   <Link href={href}>
@@ -199,12 +207,12 @@ export function Sidebar() {
                   {sidebarCollapsed && (
                     <div className="sidebar-tooltip">
                       {label}
-                      {badge && (
+                      {displayBadge && (
                         <span
                           className="ml-2 px-1.5 py-0.5 rounded-full text-white"
                           style={{ background: "var(--crimson)", fontSize: "0.6rem", fontWeight: 700 }}
                         >
-                          {badge}
+                          {displayBadge}
                         </span>
                       )}
                     </div>

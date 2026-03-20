@@ -53,6 +53,7 @@ class SLAAlert(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     predicted_breach_time = Column(DateTime(timezone=True), nullable=True)
     current_wait_hours = Column(Float, nullable=False, default=0.0)
     risk_level = Column(Enum(SLARiskLevel, name="slarisklevel", values_callable=lambda obj: [e.value for e in obj]), nullable=False)
+    acknowledged = Column(Boolean, nullable=False, default=False)
     auto_escalated = Column(Boolean, nullable=False, default=False)
     notified_agent_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     notified_supervisor_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)

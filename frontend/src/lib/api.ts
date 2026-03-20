@@ -105,22 +105,30 @@ export const dashboardApi = {
 
 // ── SLA ───────────────────────────────────────────────
 export const slaApi = {
-  atRisk: () => api.get("/sla/at-risk"),
+  getAtRisk: () => api.get("/sla/at-risk"),
   checkAll: () => api.post("/sla/check-all"),
   acknowledgeAlert: (alertId: string) => api.post(`/sla/alert/${alertId}/acknowledge`),
+  getStats: () => api.get("/sla/stats"),
 };
 
-// ── Alerts (Churn + Patterns) ─────────────────────────
+// ── Alerts (Churn + Patterns + summary) ───────────────
 export const alertsApi = {
+  getSummary: () => api.get("/alerts/summary"),
+  getHighRiskCustomers: (threshold?: number) =>
+    api.get("/alerts/churn/high-risk", {
+      params: threshold !== undefined ? { threshold } : undefined,
+    }),
   analyzeChurn: (customerId: string) => api.post(`/alerts/churn/analyze/${customerId}`),
-  highRiskCustomers: (threshold = 0.7) =>
-    api.get("/alerts/churn/high-risk", { params: { threshold } }),
-  acknowledgeChurn: (alertId: string) => api.post(`/alerts/churn/alert/${alertId}/acknowledge`),
-  resolveChurn: (alertId: string) => api.post(`/alerts/churn/alert/${alertId}/resolve`),
+  acknowledgeChurnAlert: (alertId: string) =>
+    api.post(`/alerts/churn/alert/${alertId}/acknowledge`),
+  resolveChurnAlert: (alertId: string) =>
+    api.post(`/alerts/churn/alert/${alertId}/resolve`),
+  getAllPatterns: (skip = 0, limit = 50) =>
+    api.get("/alerts/patterns", { params: { skip, limit } }),
+  getPatternsByCustomer: (customerId: string) => api.get(`/alerts/patterns/${customerId}`),
+  getSimilarPatterns: (customerId: string, limit = 8) =>
+    api.get(`/alerts/patterns/${customerId}/similar`, { params: { limit } }),
   analyzePatterns: (customerId: string) => api.post(`/alerts/patterns/analyze/${customerId}`),
-  getInsight: (customerId: string) => api.get(`/alerts/patterns/${customerId}`),
-  churnRisks: () => api.get("/alerts/churn/high-risk"),
-  slaAtRisk: () => api.get("/sla/at-risk"),
 };
 
 // ── Reports ───────────────────────────────────────────
