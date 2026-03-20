@@ -92,6 +92,7 @@ class ReportGenerator:
             "insights": ai_insights.get("insights"),
             "recommendations": ai_insights.get("recommendations", []),
             "generated_at": report.created_at.isoformat(),
+            "ai_available": ai_insights.get("_fallback") is None,
         }
 
     async def get_report(self, report_id: UUID) -> Dict[str, Any]:
@@ -223,8 +224,12 @@ class ReportGenerator:
 
         return anomalies
 
-    async def _get_ai_insights(self, metrics: Dict[str, Any], anomalies: List[Dict]) -> Dict[str, Any]:
-        """Get AI-generated insights from metrics."""
+    async def _get_ai_insights(
+        self,
+        metrics: Dict[str, Any],
+        anomalies: List[Dict],
+    ) -> Dict[str, Any]:
+        """Get AI-generated insights. Falls back to rule-based narrative on failure."""
         user_prompt = f"""
 Quality metrics for this period:
 
@@ -239,13 +244,100 @@ Provide:
 - insights: 2-3 key findings about performance trends
 - recommendations: 2-3 actionable improvement suggestions
 """
+        try:
+            result = await chat_completion_json(
+                messages=[
+                    {"role": "system", "content": QUALITY_REPORT_SYSTEM},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.2,
+                max_tokens=1000,
+            )
+            return result
+        except Exception as e:
+            logger.warning(
+                "ai_insights_failed_using_fallback",
+                error=str(e),
+            )
+            return self._build_fallback_insights(metrics, anomalies)
 
-        result = await chat_completion_json(
-            messages=[
-                {"role": "system", "content": QUALITY_REPORT_SYSTEM},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=0.2,
-            max_tokens=1000,
-        )
-        return result
+    def _build_fallback_insights(
+        self,
+        metrics: Dict[str, Any],
+        anomalies: List[Dict],
+    ) -> Dict[str, Any]:
+        """
+        Rule-based fallback narrative when LLM is unavailable.
+        Ensures the report always completes even if AI is down.
+        """
+        ticket_count = metrics["tickets"]["count"]
+        call_count = metrics["calls"]["count"]
+        ticket_score = metrics["tickets"]["avg_score"]
+        call_score = metrics["calls"]["avg_score"]
+        agents_active = metrics["agents_active"]
+
+        if ticket_count == 0 and call_count == 0:
+            insights = (
+                "No support interactions were recorded in this period. "
+                "This may indicate a data pipeline issue or a genuinely quiet period. "
+                "Verify that ticket and call ingestion is functioning correctly."
+            )
+            recommendations = [
+                "Check webhook integrations and ensure tickets are being ingested.",
+                "Verify that agents are logging interactions in the platform.",
+            ]
+        else:
+            parts: List[str] = []
+            if ticket_count > 0:
+                score_label = (
+                    "strong"
+                    if ticket_score >= 80
+                    else "acceptable" if ticket_score >= 65 else "below target"
+                )
+                parts.append(
+                    f"{ticket_count} ticket(s) were audited this period with an average "
+                    f"quality score of {ticket_score}/100 — {score_label}."
+                )
+            if call_count > 0:
+                score_label = (
+                    "strong"
+                    if call_score >= 80
+                    else "acceptable" if call_score >= 65 else "below target"
+                )
+                parts.append(
+                    f"{call_count} call(s) were reviewed with an average score of "
+                    f"{call_score}/100 — {score_label}."
+                )
+            if agents_active > 0:
+                parts.append(f"{agents_active} agent(s) were active during this period.")
+            if anomalies:
+                parts.append(
+                    f"{len(anomalies)} anomaly/anomalies detected — review the flags below."
+                )
+            insights = " ".join(parts)
+
+            recommendations: List[str] = []
+            if ticket_count > 0 and ticket_score < 75:
+                recommendations.append(
+                    "Ticket quality is below the 75-point target. "
+                    "Review low-scoring tickets and schedule coaching sessions."
+                )
+            if call_count > 0 and call_score < 75:
+                recommendations.append(
+                    "Call quality is below the 75-point target. "
+                    "Focus on greeting, empathy, and resolution clarity in training."
+                )
+            if not recommendations:
+                recommendations.append(
+                    "Maintain current performance levels and continue regular audits."
+                )
+            if ticket_count == 0:
+                recommendations.append(
+                    "Increase ticket audit coverage to get a more complete quality picture."
+                )
+
+        return {
+            "insights": insights,
+            "recommendations": recommendations,
+            "_fallback": True,
+        }

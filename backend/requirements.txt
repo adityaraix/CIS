@@ -21,11 +21,11 @@ bcrypt==4.2.1
 # AI / NLP
 openai==1.58.1
 tiktoken==0.8.0
-transformers==4.47.1
-torch==2.5.1
-sentencepiece==0.2.0
-nltk==3.9.1
-textblob==0.18.0.post0
+#transformers==4.47.1
+#torch==2.5.1
+#sentencepiece==0.2.0
+#nltk==3.9.1
+#textblob==0.18.0.post0
 
 
 # Data validation & serialization

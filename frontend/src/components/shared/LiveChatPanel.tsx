@@ -29,7 +29,7 @@ export function LiveChatPanel({ ticketId, source, assignedAgentName }: { ticketI
   const [customerOnline, setCustomerOnline] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
-  const typingTimer = useRef<ReturnType<typeof setTimeout>>();
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const isWidgetTicket = source === "widget" || source === "webhook" || source === "websocket";
 
@@ -224,8 +224,8 @@ export function LiveChatPanel({ ticketId, source, assignedAgentName }: { ticketI
           }}>
             <div className="neon-pulse-ring" />
             <svg viewBox="0 0 24 24" width={20} height={20} fill="none">
-              <path d="M12 2L13.5 8H20L14.5 12L16.5 18L12 14L7.5 18L9.5 12L4 8H10.5L12 2Z" fill="#00f5ff" opacity="0.9"/>
-              <circle cx="12" cy="12" r="3" fill="#bf5fff" opacity="0.7"/>
+              <path d="M12 2L13.5 8H20L14.5 12L16.5 18L12 14L7.5 18L9.5 12L4 8H10.5L12 2Z" fill="#00f5ff" opacity="0.9" />
+              <circle cx="12" cy="12" r="3" fill="#bf5fff" opacity="0.7" />
             </svg>
           </div>
 

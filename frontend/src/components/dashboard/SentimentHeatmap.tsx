@@ -33,8 +33,16 @@ function sentimentColor(value: number): string {
   return "#EF4444";
 }
 
-export function SentimentHeatmap() {
+export interface SentimentDistribution {
+  positive: number;
+  neutral: number;
+  negative: number;
+}
+
+export function SentimentHeatmap({ distribution }: { distribution?: SentimentDistribution }) {
   const [tooltip, setTooltip] = useState<{ day: string; hour: number; val: number } | null>(null);
+
+  const total = distribution ? distribution.positive + distribution.neutral + distribution.negative : 0;
 
   return (
     <div
@@ -60,6 +68,30 @@ export function SentimentHeatmap() {
           <span className="text-xs" style={{ color: "var(--text-muted)" }}>Low → High</span>
         </div>
       </div>
+
+      {/* Real Data Stat Pills */}
+      {distribution && total > 0 && (
+        <div className="grid grid-cols-3 gap-2 mb-4">
+          <div className="p-2 rounded-lg text-center" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.2)" }}>
+            <p className="text-[10px] uppercase font-bold" style={{ color: "#10B981" }}>Positive</p>
+            <p className="text-lg font-mono font-bold" style={{ color: "var(--text-primary)" }}>
+              {distribution.positive} <span className="text-xs font-normal opacity-70">({((distribution.positive / total) * 100).toFixed(0)}%)</span>
+            </p>
+          </div>
+          <div className="p-2 rounded-lg text-center" style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.2)" }}>
+            <p className="text-[10px] uppercase font-bold" style={{ color: "#6366F1" }}>Neutral</p>
+            <p className="text-lg font-mono font-bold" style={{ color: "var(--text-primary)" }}>
+              {distribution.neutral} <span className="text-xs font-normal opacity-70">({((distribution.neutral / total) * 100).toFixed(0)}%)</span>
+            </p>
+          </div>
+          <div className="p-2 rounded-lg text-center" style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)" }}>
+            <p className="text-[10px] uppercase font-bold" style={{ color: "#EF4444" }}>Negative</p>
+            <p className="text-lg font-mono font-bold" style={{ color: "var(--text-primary)" }}>
+              {distribution.negative} <span className="text-xs font-normal opacity-70">({((distribution.negative / total) * 100).toFixed(0)}%)</span>
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Hour axis */}
       <div className="flex mb-1" style={{ paddingLeft: 36 }}>
