@@ -23,3 +23,6 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     task_acks_late=True,
 )
+
+# Register task modules
+import app.tasks.audit_tasks  # noqa: E402, F401

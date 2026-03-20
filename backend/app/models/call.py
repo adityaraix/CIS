@@ -42,6 +42,7 @@ class Call(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     # Audio
     audio_file_path = Column(String(1024), nullable=True)
+    twilio_call_sid = Column(String(64), nullable=True, index=True)
     duration_seconds = Column(Integer, nullable=True)
     call_started_at = Column(DateTime(timezone=True), nullable=True)
     call_ended_at = Column(DateTime(timezone=True), nullable=True)

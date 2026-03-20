@@ -59,6 +59,9 @@ export const ticketsApi = {
 };
 
 // ── Calls ─────────────────────────────────────────────
+const API_PUBLIC_BASE =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+
 export const callsApi = {
   list: (params?: Record<string, unknown>) => api.get("/calls/", { params }),
   get: (id: string) => api.get(`/calls/${id}`),
@@ -74,6 +77,17 @@ export const callsApi = {
   audit: (id: string) => api.post(`/calls/${id}/audit`),
   sentiment: (id: string) => api.post(`/calls/${id}/analyze-sentiment`),
   summary: (id: string) => api.post(`/calls/${id}/summary`),
+  getAudioUrl: (id: string) => `${API_PUBLIC_BASE}/calls/${id}/audio`,
+  getTwilioToken: () => api.post("/calls/token"),
+  dial: (data: {
+    customer_id: string;
+    customer_phone: string;
+    call_type: string;
+  }) => api.post("/calls/dial", data),
+  linkSid: (id: string, callSid: string) =>
+    api.patch(`/calls/${id}/link-sid`, null, {
+      params: { call_sid: callSid },
+    }),
 };
 
 // ── Dashboard ─────────────────────────────────────────

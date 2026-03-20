@@ -51,14 +51,30 @@ class CallAuditor:
 
         # LLM quality scoring
         system_prompt = CALL_AUDIT_SYSTEM.format(agent_tier=agent_tier)
-        scores = await chat_completion_json(
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": f"Call Reference: {call.call_reference}\nDuration: {call.duration_seconds}s\n\n{transcript}"},
-            ],
-            temperature=0.1,
-            max_tokens=2500,
-        )
+        try:
+            scores = await chat_completion_json(
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": f"Call Reference: {call.call_reference}\nDuration: {call.duration_seconds}s\n\n{transcript}"},
+                ],
+                temperature=0.1,
+                max_tokens=2500,
+            )
+        except Exception as e:
+            logger.warning("audit_ai_fallback", error=str(e))
+            scores = {
+                "overall_score": 0,
+                "greeting_verification_score": 0,
+                "knowledge_accuracy_score": 0,
+                "diagnosis_effectiveness_score": 0,
+                "listen_talk_ratio": 50,
+                "empathy_score": 0,
+                "deescalation_score": 0,
+                "resolution_clarity_score": 0,
+                "closure_score": 0,
+                "_fallback": True,
+                "score_explanations": {"note": "AI unavailable — pending review"},
+            }
 
         # Compute team average
         team_avg = await self._get_team_average(agent) if agent else None
@@ -97,8 +113,8 @@ class CallAuditor:
 
         self.db.add(audit_score)
 
-        # Update call status
-        call.status = CallStatus.ANALYZED
+        # Pipeline continues with sentiment + summary; mark analyzing
+        call.status = CallStatus.ANALYZING
         await self.db.flush()
 
         logger.info("call_audited", call_id=str(call_id), score=scores.get("overall_score"))
@@ -112,13 +128,26 @@ class CallAuditor:
 
         transcript = self._format_transcript(call)
 
-        result = await chat_completion_json(
-            messages=[
-                {"role": "system", "content": SENTIMENT_ANALYSIS_SYSTEM},
-                {"role": "user", "content": transcript},
-            ],
-            temperature=0.1,
-        )
+        try:
+            result = await chat_completion_json(
+                messages=[
+                    {"role": "system", "content": SENTIMENT_ANALYSIS_SYSTEM},
+                    {"role": "user", "content": transcript},
+                ],
+                temperature=0.1,
+            )
+        except Exception as e:
+            logger.warning("sentiment_ai_fallback", error=str(e))
+            result = {
+                "overall_sentiment": "neutral",
+                "overall_score": 0.0,
+                "escalation_likelihood": 0.0,
+                "agent_empathy_score": None,
+                "message_sentiments": [],
+                "frustration_triggers": [],
+                "empathy_evidence": [],
+                "_fallback": True,
+            }
 
         overall_label = SENTIMENT_MAP.get(
             result.get("overall_sentiment", "neutral"), SentimentLabel.NEUTRAL
@@ -182,15 +211,25 @@ class CallAuditor:
             raise ValueError(f"Call {call_id} not found or not transcribed")
 
         from app.services.ai.llm_client import chat_completion
-        summary = await chat_completion(
-            messages=[
-                {"role": "system", "content": "Summarize this support call in 3-5 sentences. Focus on: the issue, how it was handled, and the resolution."},
-                {"role": "user", "content": call.transcript_raw[:4000]},
-            ],
-            temperature=0.3,
-            max_tokens=300,
-        )
+
+        try:
+            summary = await chat_completion(
+                messages=[
+                    {"role": "system", "content": "Summarize this support call in 3-5 sentences. Focus on: the issue, how it was handled, and the resolution."},
+                    {"role": "user", "content": call.transcript_raw[:4000]},
+                ],
+                temperature=0.3,
+                max_tokens=300,
+            )
+        except Exception as e:
+            logger.warning("summary_ai_fallback", error=str(e))
+            mins = (call.duration_seconds or 0) // 60
+            summary = (
+                f"Summary unavailable (AI offline). "
+                f"Duration: {mins}min. Manual review recommended."
+            )
 
         call.summary = summary
+        call.status = CallStatus.ANALYZED
         await self.db.flush()
         return summary

@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AreaChart,
   Area,
+  BarChart,
+  Bar,
   ScatterChart,
   Scatter,
   XAxis,
@@ -48,7 +51,8 @@ import {
   ArrowDownRight,
   Loader2,
 } from "lucide-react";
-import { dashboardApi, reportsApi, coachingApi, complianceApi } from "@/lib/api";
+import { dashboardApi, reportsApi, coachingApi, complianceApi, callsApi } from "@/lib/api";
+import { timeAgo } from "@/lib/utils";
 import { StatCard } from "@/components/shared/StatCard";
 import { ScoreCircle } from "@/components/shared/ScoreCircle";
 import type {
@@ -125,6 +129,22 @@ function formatDate(iso: string | undefined): string {
     return iso;
   }
 }
+
+function capitalizeWords(s: string): string {
+  if (!s) return "—";
+  return s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+type AnalyticsCallListItem = {
+  id: string;
+  call_reference: string;
+  call_type: string;
+  status: string;
+  customer_name?: string | null;
+  created_at: string;
+  audit_score?: { overall_score?: number } | null;
+  sentiment_analysis?: { overall_sentiment?: string } | null;
+};
 
 export default function AnalyticsPage() {
   const [periodDays, setPeriodDays] = useState<PeriodDays>(30);
@@ -217,6 +237,46 @@ export default function AnalyticsPage() {
     queryFn: () => complianceApi.getScoreAverages().then((r) => r.data as ComplianceScoreAveragesPayload),
     staleTime: 10 * 60 * 1000,
   });
+
+  const { data: callsInsightData, isLoading: callsInsightLoading } = useQuery({
+    queryKey: ["analytics-calls-insight"],
+    queryFn: () =>
+      callsApi.list({ page: 1, page_size: 50 }).then(
+        (r) =>
+          r.data as {
+            items: AnalyticsCallListItem[];
+            total: number;
+          },
+      ),
+    staleTime: 60_000,
+  });
+
+  const callsInsight = useMemo(() => {
+    const items = callsInsightData?.items ?? [];
+    const recent = items.slice(0, 5);
+    const typeMap: Record<string, number> = {};
+    const sentMap: Record<string, number> = {};
+    for (const c of items) {
+      const t = (c.call_type || "unknown").toLowerCase();
+      typeMap[t] = (typeMap[t] ?? 0) + 1;
+      const raw = (c.sentiment_analysis?.overall_sentiment || "").trim();
+      const s = raw ? raw.toLowerCase() : "pending";
+      sentMap[s] = (sentMap[s] ?? 0) + 1;
+    }
+    const typeChart = Object.entries(typeMap)
+      .map(([name, count]) => ({ name: capitalizeWords(name), count }))
+      .sort((a, b) => b.count - a.count);
+    const sentChart = Object.entries(sentMap)
+      .map(([name, count]) => ({ name: capitalizeWords(name), count }))
+      .sort((a, b) => b.count - a.count);
+    return {
+      recent,
+      typeChart,
+      sentChart,
+      total: callsInsightData?.total ?? 0,
+      loaded: items.length,
+    };
+  }, [callsInsightData]);
 
   const matrixPoints: AgentMatrixPoint[] = useMemo(() => {
     if (!leaderboard.length) return [];
@@ -448,6 +508,224 @@ export default function AnalyticsPage() {
             ))}
           </div>
         )}
+      </motion.div>
+
+      {/* Call activity — drill-down to /calls */}
+      <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.065 }}>
+        <div className="glass-card card-accent-top p-5">
+          <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+            <div className="flex items-start gap-2">
+              <PhoneCall size={20} style={{ color: "#10B981", flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <h2
+                  style={{
+                    fontFamily: "var(--font-jakarta)",
+                    fontSize: 16,
+                    fontWeight: 600,
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  Call activity
+                </h2>
+                <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
+                  Up to 50 newest calls for type & sentiment mix
+                  {callsInsight.total > 0 ? ` · ${callsInsight.total} total in system` : ""}
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/calls"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors"
+              style={{
+                color: "var(--indigo)",
+                border: "1px solid var(--border)",
+                background: "var(--bg-elevated)",
+              }}
+            >
+              View all calls
+              <ArrowUpRight size={16} />
+            </Link>
+          </div>
+
+          {callsInsightLoading ? (
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="skeleton h-44 rounded-xl lg:col-span-1" />
+              <div className="skeleton h-44 rounded-xl" />
+              <div className="skeleton h-44 rounded-xl" />
+            </div>
+          ) : callsInsight.total === 0 && callsInsight.loaded === 0 ? (
+            <p style={{ color: "var(--text-muted)", fontSize: 14, margin: 0 }}>
+              No calls recorded yet. Open{" "}
+              <Link href="/calls" className="underline" style={{ color: "var(--indigo)", fontWeight: 600 }}>
+                Call Analytics
+              </Link>{" "}
+              to log or upload a call.
+            </p>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div
+                className="rounded-xl p-3"
+                style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-dim)" }}
+              >
+                <p
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.04em",
+                    color: "var(--text-muted)",
+                    marginBottom: 10,
+                  }}
+                >
+                  Recent calls
+                </p>
+                <ul className="flex flex-col gap-1">
+                  {callsInsight.recent.map((c) => (
+                    <li key={c.id}>
+                      <Link
+                        href={`/calls/${c.id}`}
+                        className="block rounded-lg px-2 py-2 transition-colors"
+                        style={{ border: "1px solid transparent" }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = "var(--bg-surface)";
+                          e.currentTarget.style.borderColor = "var(--border-dim)";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = "transparent";
+                          e.currentTarget.style.borderColor = "transparent";
+                        }}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span
+                            className="font-mono text-xs font-semibold"
+                            style={{ color: "var(--text-primary)" }}
+                          >
+                            {c.call_reference}
+                          </span>
+                          <span className="shrink-0 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                            {timeAgo(c.created_at)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                          {c.customer_name ?? "—"} · {capitalizeWords(c.call_type || "support")}
+                          {typeof c.audit_score?.overall_score === "number"
+                            ? ` · ${c.audit_score.overall_score.toFixed(0)}`
+                            : ""}
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                {callsInsight.recent.length === 0 ? (
+                  <p style={{ fontSize: 13, color: "var(--text-muted)", margin: 0 }}>No items in current page.</p>
+                ) : null}
+              </div>
+
+              <div
+                className="rounded-xl p-3"
+                style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-dim)" }}
+              >
+                <p
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.04em",
+                    color: "var(--text-muted)",
+                    marginBottom: 10,
+                  }}
+                >
+                  By call type
+                </p>
+                {callsInsight.typeChart.length === 0 ? (
+                  <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0 }}>No data.</p>
+                ) : (
+                  <ResponsiveContainer width="100%" height={160}>
+                    <BarChart
+                      data={callsInsight.typeChart}
+                      layout="vertical"
+                      margin={{ left: 8, right: 8, top: 4, bottom: 4 }}
+                    >
+                      <XAxis type="number" hide />
+                      <YAxis
+                        type="category"
+                        dataKey="name"
+                        width={88}
+                        tick={{ fontSize: 10, fill: "var(--text-muted)" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          background: "var(--bg-elevated)",
+                          border: "1px solid var(--border)",
+                          borderRadius: 8,
+                          fontSize: 12,
+                        }}
+                      />
+                      <Bar dataKey="count" name="Calls" fill="#10B981" radius={[0, 4, 4, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+
+              <div
+                className="rounded-xl p-3"
+                style={{ background: "var(--bg-elevated)", border: "1px solid var(--border-dim)" }}
+              >
+                <p
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.04em",
+                    color: "var(--text-muted)",
+                    marginBottom: 10,
+                  }}
+                >
+                  By sentiment
+                </p>
+                {callsInsight.sentChart.length === 0 ? (
+                  <p style={{ fontSize: 12, color: "var(--text-muted)", margin: 0 }}>No data.</p>
+                ) : (
+                  <ResponsiveContainer width="100%" height={160}>
+                    <BarChart
+                      data={callsInsight.sentChart}
+                      layout="vertical"
+                      margin={{ left: 8, right: 8, top: 4, bottom: 4 }}
+                    >
+                      <XAxis type="number" hide />
+                      <YAxis
+                        type="category"
+                        dataKey="name"
+                        width={88}
+                        tick={{ fontSize: 10, fill: "var(--text-muted)" }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          background: "var(--bg-elevated)",
+                          border: "1px solid var(--border)",
+                          borderRadius: 8,
+                          fontSize: 12,
+                        }}
+                      />
+                      <Bar dataKey="count" name="Calls" radius={[0, 4, 4, 0]}>
+                        {callsInsight.sentChart.map((_, i) => (
+                          <Cell
+                            key={i}
+                            fill={["#10B981", "#6366F1", "#F59E0B", "#EF4444", "#94A3B8"][i % 5]}
+                          />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </motion.div>
 
       {/* Section 3 */}

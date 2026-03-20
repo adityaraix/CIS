@@ -8,7 +8,7 @@ from uuid import UUID
 from datetime import datetime, timezone, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_, case, desc
+from sqlalchemy import select, func, and_, case, desc, union_all
 
 from app.models.ticket import Ticket, TicketStatus
 from app.models.call import Call
@@ -105,19 +105,34 @@ class DashboardService:
     async def get_agent_leaderboard(
         self, limit: int = 10, bottom: bool = False
     ) -> List[Dict[str, Any]]:
-        """Get top or bottom performing agents."""
-        order = TicketAuditScore.overall_score.asc() if bottom else TicketAuditScore.overall_score.desc()
+        """Agent leaderboard from combined ticket + call audit scores."""
+        ticket_q = select(
+            TicketAuditScore.agent_id.label("agent_id"),
+            TicketAuditScore.overall_score.label("score"),
+        ).where(TicketAuditScore.agent_id.isnot(None))
+        call_q = select(
+            CallAuditScore.agent_id.label("agent_id"),
+            CallAuditScore.overall_score.label("score"),
+        ).where(CallAuditScore.agent_id.isnot(None))
+        combined = union_all(ticket_q, call_q).subquery()
+
+        agg = (
+            select(
+                combined.c.agent_id,
+                func.avg(combined.c.score).label("avg_score"),
+                func.count(combined.c.score).label("ticket_count"),
+            )
+            .group_by(combined.c.agent_id)
+        ).subquery()
+
+        order_expr = (
+            agg.c.avg_score.asc() if bottom else agg.c.avg_score.desc()
+        )
 
         result = await self.db.execute(
-            select(
-                User.id,
-                User.full_name,
-                func.avg(TicketAuditScore.overall_score).label("avg_score"),
-                func.count(TicketAuditScore.id).label("ticket_count"),
-            )
-            .join(TicketAuditScore, TicketAuditScore.agent_id == User.id)
-            .group_by(User.id, User.full_name)
-            .order_by(func.avg(TicketAuditScore.overall_score).desc() if not bottom else func.avg(TicketAuditScore.overall_score).asc())
+            select(User.id, User.full_name, agg.c.avg_score, agg.c.ticket_count)
+            .join(agg, User.id == agg.c.agent_id)
+            .order_by(order_expr)
             .limit(limit)
         )
 

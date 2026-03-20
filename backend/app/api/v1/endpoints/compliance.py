@@ -193,8 +193,9 @@ async def get_score_averages(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_supervisor),
 ):
-    """Average audit score per criterion across all audited tickets."""
-    from app.models.audit import TicketAuditScore
+    """Average audit score per criterion (tickets + calls where applicable)."""
+    from app.models.audit import CallAuditScore, TicketAuditScore
+
     result = await db.execute(
         select(
             func.avg(TicketAuditScore.accuracy_score),
@@ -209,19 +210,44 @@ async def get_score_averages(
     )
     row = result.one()
 
-    def _round(v: float | None) -> float:
-        return round(v, 1) if v is not None else 0.0
+    call_avgs = (
+        await db.execute(
+            select(
+                func.avg(CallAuditScore.greeting_verification_score),
+                func.avg(CallAuditScore.empathy_score),
+                func.avg(CallAuditScore.knowledge_accuracy_score),
+                func.avg(CallAuditScore.resolution_clarity_score),
+                func.avg(CallAuditScore.closure_score),
+                func.avg(CallAuditScore.deescalation_score),
+            )
+        )
+    ).first()
 
-    return {
-        "accuracy":      _round(row[0]),
-        "empathy":       _round(row[1]),
-        "policy":        _round(row[2]),
+    def _round(v: float | None) -> float:
+        return round(float(v), 1) if v is not None else 0.0
+
+    out = {
+        "accuracy": _round(row[0]),
+        "empathy": _round(row[1]),
+        "policy": _round(row[2]),
         "responsiveness": _round(row[3]),
-        "resolution":    _round(row[4]),
-        "clarity":       _round(row[5]),
-        "greeting":      _round(row[6]),
-        "closure":       _round(row[7]),
+        "resolution": _round(row[4]),
+        "clarity": _round(row[5]),
+        "greeting": _round(row[6]),
+        "closure": _round(row[7]),
     }
+    if call_avgs:
+        out.update(
+            {
+                "greeting_verification_avg": _round(call_avgs[0]),
+                "empathy_call_avg": _round(call_avgs[1]),
+                "knowledge_accuracy_avg": _round(call_avgs[2]),
+                "resolution_clarity_avg": _round(call_avgs[3]),
+                "closure_call_avg": _round(call_avgs[4]),
+                "deescalation_avg": _round(call_avgs[5]),
+            }
+        )
+    return out
 
 
 @router.get("/report", response_model=ComplianceReportResponse)
