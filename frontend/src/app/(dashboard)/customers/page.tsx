@@ -7,12 +7,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Users, Search, TrendingDown, TrendingUp, Brain, ChevronDown,
   ChevronUp, AlertCircle, CheckCircle2, Loader2, Zap, Activity,
-  Phone, MessageSquare, BarChart2,
+  Phone, MessageSquare, BarChart2, ShieldAlert, Target, Lightbulb,
 } from "lucide-react";
 import { customersApi, alertsApi } from "@/lib/api";
 import { RiskBadge } from "@/components/shared/RiskBadge";
-import { ScoreCircle } from "@/components/shared/ScoreCircle";
-import { timeAgo, capitalize } from "@/lib/utils";
+import { capitalize } from "@/lib/utils";
 
 type Customer = {
   id: string;
@@ -36,6 +35,33 @@ type Customer = {
   };
 };
 
+type ChurnResult = {
+  customer_id: string;
+  churn_risk_score: number;
+  risk_level: string;
+  risk_factors: string[];
+  retention_playbook?: string;
+  recommended_actions: string[];
+};
+
+type PatternResult = {
+  customer_id: string;
+  total_interactions: number;
+  recurring_themes: string[];
+  unresolved_issues: string[];
+  sentiment_trend: string;
+  recommended_actions: string[];
+  risk_level: string;
+  summary?: string;
+};
+
+const RISK_COLOR: Record<string, string> = {
+  critical: "var(--crimson)",
+  high: "#EF4444",
+  medium: "var(--amber)",
+  low: "var(--emerald)",
+};
+
 const TIER_COLOR: Record<string, string> = {
   enterprise: "#6366F1",
   pro: "#10B981",
@@ -53,6 +79,9 @@ export default function CustomersPage() {
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [analyzingId, setAnalyzingId] = useState<string | null>(null);
+  const [patternAnalyzingId, setPatternAnalyzingId] = useState<string | null>(null);
+  const [churnResults, setChurnResults] = useState<Record<string, ChurnResult>>({});
+  const [patternResults, setPatternResults] = useState<Record<string, PatternResult>>({});
   const queryClient = useQueryClient();
 
   const { data: customers = [], isLoading } = useQuery({
@@ -66,7 +95,8 @@ export default function CustomersPage() {
 
   const churnMutation = useMutation({
     mutationFn: (cid: string) => alertsApi.analyzeChurn(cid),
-    onSuccess: (_, cid) => {
+    onSuccess: (res, cid) => {
+      setChurnResults((prev) => ({ ...prev, [cid]: res.data as ChurnResult }));
       setAnalyzingId(null);
       queryClient.invalidateQueries({ queryKey: ["customers"] });
     },
@@ -75,9 +105,12 @@ export default function CustomersPage() {
 
   const patternMutation = useMutation({
     mutationFn: (cid: string) => alertsApi.analyzePatterns(cid),
-    onSuccess: () => {
+    onSuccess: (res, cid) => {
+      setPatternResults((prev) => ({ ...prev, [cid]: res.data as PatternResult }));
+      setPatternAnalyzingId(null);
       queryClient.invalidateQueries({ queryKey: ["customers"] });
     },
+    onError: () => setPatternAnalyzingId(null),
   });
 
   const filtered = (customers as Customer[]).filter((c) => {
@@ -287,7 +320,13 @@ export default function CustomersPage() {
 
                 {/* Expanded — AI Insights */}
                 <AnimatePresence>
-                  {expanded === customer.id && (
+                  {expanded === customer.id && (() => {
+                    const churn = churnResults[customer.id];
+                    const pattern = patternResults[customer.id];
+                    const isChurnLoading = churnMutation.isPending && analyzingId === customer.id;
+                    const isPatternLoading = patternMutation.isPending && patternAnalyzingId === customer.id;
+
+                    return (
                     <motion.div
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: "auto", opacity: 1 }}
@@ -295,59 +334,69 @@ export default function CustomersPage() {
                       transition={{ duration: 0.2 }}
                       className="overflow-hidden"
                     >
-                      <div className="p-4" style={{ borderTop: "1px solid var(--border)" }}>
-                        {customer.insight ? (
-                          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                            {/* Summary */}
-                            <div
-                              className="p-3 rounded-xl"
-                              style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}
-                            >
+                      <div className="p-4 flex flex-col gap-3" style={{ borderTop: "1px solid var(--border)" }}>
+                        {/* Action buttons — always visible */}
+                        <div className="flex gap-2">
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setAnalyzingId(customer.id); churnMutation.mutate(customer.id); }}
+                            disabled={isChurnLoading}
+                            className="flex items-center gap-1.5 text-xs py-1.5 px-3 rounded-lg font-medium transition-all"
+                            style={{
+                              background: churn ? "rgba(16,185,129,0.12)" : "var(--indigo)",
+                              color: churn ? "var(--emerald)" : "white",
+                              border: `1px solid ${churn ? "rgba(16,185,129,0.3)" : "transparent"}`,
+                              opacity: isChurnLoading ? 0.7 : 1,
+                            }}
+                          >
+                            {isChurnLoading ? <Loader2 size={11} className="animate-spin" />
+                              : churn ? <CheckCircle2 size={11} /> : <ShieldAlert size={11} />}
+                            {isChurnLoading ? "Analyzing…" : churn ? "Churn Done" : "Churn Prediction"}
+                          </button>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setPatternAnalyzingId(customer.id); patternMutation.mutate(customer.id); }}
+                            disabled={isPatternLoading}
+                            className="flex items-center gap-1.5 text-xs py-1.5 px-3 rounded-lg font-medium transition-all"
+                            style={{
+                              background: pattern ? "rgba(16,185,129,0.12)" : "var(--bg-elevated)",
+                              color: pattern ? "var(--emerald)" : "var(--text-secondary)",
+                              border: `1px solid ${pattern ? "rgba(16,185,129,0.3)" : "var(--border)"}`,
+                              opacity: isPatternLoading ? 0.7 : 1,
+                            }}
+                          >
+                            {isPatternLoading ? <Loader2 size={11} className="animate-spin" />
+                              : pattern ? <CheckCircle2 size={11} /> : <Brain size={11} />}
+                            {isPatternLoading ? "Analyzing…" : pattern ? "Patterns Done" : "Pattern Analysis"}
+                          </button>
+                        </div>
+
+                        {/* Existing server insight (when no fresh results yet) */}
+                        {customer.insight && !churn && !pattern && (
+                          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                            <div className="p-3 rounded-xl" style={{ background: "var(--bg-card)", border: "1px solid var(--border)" }}>
                               <div className="flex items-center gap-2 mb-2">
                                 <Brain size={12} style={{ color: "var(--indigo)" }} />
-                                <span className="text-xs font-bold" style={{ color: "var(--indigo)" }}>
-                                  AI Summary
-                                </span>
+                                <span className="text-xs font-bold" style={{ color: "var(--indigo)" }}>AI Summary</span>
                                 <span className="flex items-center gap-1 ml-auto">
                                   {TREND_ICON[customer.insight.sentiment_trend]}
-                                  <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                                    {capitalize(customer.insight.sentiment_trend)}
-                                  </span>
+                                  <span className="text-xs" style={{ color: "var(--text-muted)" }}>{capitalize(customer.insight.sentiment_trend)}</span>
                                 </span>
                               </div>
-                              <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                                {customer.insight.ai_summary}
-                              </p>
+                              <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>{customer.insight.ai_summary}</p>
                             </div>
-
-                            {/* Themes + Actions */}
                             <div className="flex flex-col gap-2">
                               {customer.insight.recurring_themes?.length > 0 && (
                                 <div>
-                                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--text-muted)" }}>
-                                    RECURRING THEMES
-                                  </p>
+                                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--text-muted)" }}>RECURRING THEMES</p>
                                   <div className="flex gap-1.5 flex-wrap">
                                     {customer.insight.recurring_themes.map((t, j) => (
-                                      <span
-                                        key={j}
-                                        className="text-xs px-2 py-0.5 rounded-full"
-                                        style={{
-                                          background: "rgba(99,102,241,0.1)",
-                                          color: "var(--indigo)",
-                                        }}
-                                      >
-                                        {t}
-                                      </span>
+                                      <span key={j} className="text-xs px-2 py-0.5 rounded-full" style={{ background: "rgba(99,102,241,0.1)", color: "var(--indigo)" }}>{t}</span>
                                     ))}
                                   </div>
                                 </div>
                               )}
                               {customer.insight.recommended_actions?.length > 0 && (
                                 <div>
-                                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--text-muted)" }}>
-                                    RECOMMENDED ACTIONS
-                                  </p>
+                                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--text-muted)" }}>RECOMMENDED ACTIONS</p>
                                   <div className="flex flex-col gap-1">
                                     {customer.insight.recommended_actions.slice(0, 3).map((a, j) => (
                                       <div key={j} className="flex items-start gap-1.5">
@@ -360,45 +409,166 @@ export default function CustomersPage() {
                               )}
                             </div>
                           </div>
-                        ) : (
-                          <div className="flex items-center justify-between">
-                            <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                              No AI analysis yet for this customer.
-                            </p>
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() => {
-                                  setAnalyzingId(customer.id);
-                                  churnMutation.mutate(customer.id);
-                                }}
-                                disabled={churnMutation.isPending && analyzingId === customer.id}
-                                className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5"
-                              >
-                                {churnMutation.isPending && analyzingId === customer.id ? (
-                                  <Loader2 size={11} className="animate-spin" />
-                                ) : (
-                                  <AlertCircle size={11} />
-                                )}
-                                Churn Analysis
-                              </button>
-                              <button
-                                onClick={() => patternMutation.mutate(customer.id)}
-                                disabled={patternMutation.isPending}
-                                className="btn-ghost text-xs py-1.5 px-3 flex items-center gap-1.5"
-                              >
-                                {patternMutation.isPending ? (
-                                  <Loader2 size={11} className="animate-spin" />
-                                ) : (
-                                  <Brain size={11} />
-                                )}
-                                Pattern Analysis
-                              </button>
+                        )}
+
+                        {/* Churn Prediction Result */}
+                        {churn && (
+                          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+                            className="rounded-xl p-4 relative overflow-hidden"
+                            style={{
+                              background: `linear-gradient(135deg, ${RISK_COLOR[churn.risk_level] || "var(--indigo)"}10 0%, rgba(168,85,247,0.05) 100%)`,
+                              border: `1px solid ${RISK_COLOR[churn.risk_level] || "var(--indigo)"}40`,
+                            }}
+                          >
+                            <div className="flex items-center gap-2 mb-3">
+                              <div className="p-1.5 rounded-lg" style={{ background: `${RISK_COLOR[churn.risk_level]}20` }}>
+                                <ShieldAlert size={14} style={{ color: RISK_COLOR[churn.risk_level] }} />
+                              </div>
+                              <p className="text-xs font-bold flex-1" style={{ color: "var(--text-primary)" }}>CHURN PREDICTION</p>
+                              <span className="text-xs px-2 py-0.5 rounded-full font-bold"
+                                style={{ background: `${RISK_COLOR[churn.risk_level]}20`, color: RISK_COLOR[churn.risk_level] }}>
+                                {capitalize(churn.risk_level)} Risk
+                              </span>
+                              <span className="font-mono text-lg font-bold" style={{ color: RISK_COLOR[churn.risk_level] }}>
+                                {Math.round(churn.churn_risk_score * 100)}%
+                              </span>
                             </div>
-                          </div>
+
+                            <div className="mb-3 h-2 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                              <motion.div className="h-full rounded-full" initial={{ width: 0 }}
+                                animate={{ width: `${churn.churn_risk_score * 100}%` }}
+                                transition={{ duration: 0.8, delay: 0.2 }}
+                                style={{ background: RISK_COLOR[churn.risk_level] }} />
+                            </div>
+
+                            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                              {churn.risk_factors?.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--text-muted)" }}>RISK FACTORS</p>
+                                  <div className="flex flex-col gap-1">
+                                    {churn.risk_factors.map((f, j) => (
+                                      <div key={j} className="flex items-start gap-1.5">
+                                        <AlertCircle size={10} style={{ color: RISK_COLOR[churn.risk_level], marginTop: 2, flexShrink: 0 }} />
+                                        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{f}</p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                              {churn.recommended_actions?.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--text-muted)" }}>RECOMMENDED ACTIONS</p>
+                                  <div className="flex flex-col gap-1">
+                                    {churn.recommended_actions.map((a, j) => (
+                                      <div key={j} className="flex items-start gap-1.5">
+                                        <Zap size={10} style={{ color: "var(--emerald)", marginTop: 2, flexShrink: 0 }} />
+                                        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{a}</p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+
+                            {churn.retention_playbook && (
+                              <div className="mt-3 p-3 rounded-lg" style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.15)" }}>
+                                <div className="flex items-center gap-1.5 mb-1.5">
+                                  <Lightbulb size={11} style={{ color: "var(--indigo)" }} />
+                                  <p className="text-xs font-bold" style={{ color: "var(--indigo)" }}>RETENTION PLAYBOOK</p>
+                                </div>
+                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>{churn.retention_playbook}</p>
+                              </div>
+                            )}
+                          </motion.div>
+                        )}
+
+                        {/* Pattern Analysis Result */}
+                        {pattern && (
+                          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+                            className="rounded-xl p-4 relative overflow-hidden"
+                            style={{
+                              background: "linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(168,85,247,0.05) 100%)",
+                              border: "1px solid rgba(99,102,241,0.3)",
+                            }}
+                          >
+                            <div className="flex items-center gap-2 mb-3">
+                              <div className="p-1.5 rounded-lg" style={{ background: "rgba(99,102,241,0.15)" }}>
+                                <Target size={14} style={{ color: "var(--indigo)" }} />
+                              </div>
+                              <p className="text-xs font-bold flex-1" style={{ color: "var(--text-primary)" }}>PATTERN ANALYSIS</p>
+                              <span className="flex items-center gap-1">
+                                {TREND_ICON[pattern.sentiment_trend] || TREND_ICON.stable}
+                                <span className="text-xs font-semibold" style={{ color: "var(--text-muted)" }}>{capitalize(pattern.sentiment_trend)} trend</span>
+                              </span>
+                              <span className="text-xs px-2 py-0.5 rounded-full font-bold"
+                                style={{ background: `${RISK_COLOR[pattern.risk_level] || "var(--emerald)"}20`, color: RISK_COLOR[pattern.risk_level] || "var(--emerald)" }}>
+                                {capitalize(pattern.risk_level)}
+                              </span>
+                            </div>
+
+                            {pattern.summary && (
+                              <div className="mb-3 p-3 rounded-lg" style={{ background: "rgba(99,102,241,0.08)" }}>
+                                <div className="flex items-center gap-1.5 mb-1">
+                                  <Brain size={11} style={{ color: "var(--indigo)" }} />
+                                  <p className="text-xs font-bold" style={{ color: "var(--indigo)" }}>AI SUMMARY</p>
+                                  <span className="text-xs ml-auto" style={{ color: "var(--text-muted)" }}>{pattern.total_interactions} interactions</span>
+                                </div>
+                                <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>{pattern.summary}</p>
+                              </div>
+                            )}
+
+                            <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
+                              {pattern.recurring_themes?.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--text-muted)" }}>RECURRING THEMES</p>
+                                  <div className="flex gap-1.5 flex-wrap">
+                                    {pattern.recurring_themes.map((t, j) => (
+                                      <span key={j} className="text-xs px-2 py-0.5 rounded-full font-medium"
+                                        style={{ background: "rgba(99,102,241,0.12)", color: "var(--indigo)" }}>{t}</span>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                              {pattern.unresolved_issues?.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--text-muted)" }}>UNRESOLVED ISSUES</p>
+                                  <div className="flex flex-col gap-1">
+                                    {pattern.unresolved_issues.map((u, j) => (
+                                      <div key={j} className="flex items-start gap-1.5">
+                                        <AlertCircle size={10} style={{ color: "var(--amber)", marginTop: 2, flexShrink: 0 }} />
+                                        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{u}</p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                              {pattern.recommended_actions?.length > 0 && (
+                                <div>
+                                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--text-muted)" }}>ACTIONS</p>
+                                  <div className="flex flex-col gap-1">
+                                    {pattern.recommended_actions.slice(0, 4).map((a, j) => (
+                                      <div key={j} className="flex items-start gap-1.5">
+                                        <Zap size={10} style={{ color: "var(--emerald)", marginTop: 2, flexShrink: 0 }} />
+                                        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{a}</p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </motion.div>
+                        )}
+
+                        {/* Empty hint */}
+                        {!churn && !pattern && !customer.insight && !isChurnLoading && !isPatternLoading && (
+                          <p className="text-xs text-center py-2" style={{ color: "var(--text-muted)" }}>
+                            Click an analysis button above to get AI insights for this customer.
+                          </p>
                         )}
                       </div>
                     </motion.div>
-                  )}
+                    );
+                  })()}
                 </AnimatePresence>
               </motion.div>
             ))}

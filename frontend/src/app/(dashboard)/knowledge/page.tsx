@@ -7,7 +7,7 @@ import {
   BookOpen, Zap, ChevronDown, ChevronUp, CheckCircle2,
   Clock, AlertCircle, Search, Loader2,
   FileText, TrendingUp, Brain, Copy, Check, Upload,
-  BookMarked, Tag, Hash,
+  BookMarked, Tag, Hash, RefreshCw,
 } from "lucide-react";
 import { knowledgeApi } from "@/lib/api";
 import { RiskBadge } from "@/components/shared/RiskBadge";
@@ -58,20 +58,23 @@ export default function KnowledgePage() {
   const [analyzeResult, setAnalyzeResult] = useState<{ tickets_analyzed: number; gaps_found: number } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [publishSuccess, setPublishSuccess] = useState<string | null>(null);
+  const [gapPage, setGapPage] = useState(1);
+  const GAP_PAGE_SIZE = 6;
   const queryClient = useQueryClient();
 
   // ── Gaps query ──────────────────────────────────────────────────
-  const { data: gaps = [], isLoading: gapsLoading } = useQuery({
+  const { data: gaps = [], isLoading: gapsLoading, isError: gapsError, refetch: refetchGaps } = useQuery({
     queryKey: ["knowledge-gaps", filter],
     queryFn: () =>
       knowledgeApi.listGaps().then((r) => {
         const all = r.data as KnowledgeGap[];
         return filter === "all" ? all : all.filter((g) => g.status === filter);
       }),
+    staleTime: 30_000,
   });
 
   // ── Articles query ───────────────────────────────────────────────
-  const { data: articles = [], isLoading: articlesLoading } = useQuery({
+  const { data: articles = [], isLoading: articlesLoading, isError: articlesError, refetch: refetchArticles } = useQuery({
     queryKey: ["knowledge-articles", articleSearch],
     queryFn: async () => {
       if (articleSearch.trim().length >= 2) {
@@ -80,6 +83,7 @@ export default function KnowledgePage() {
       return knowledgeApi.listArticles(false).then((r) => r.data as KBArticle[]);
     },
     enabled: tab === "articles",
+    staleTime: 30_000,
   });
 
   // ── Mutations ────────────────────────────────────────────────────
@@ -197,7 +201,7 @@ export default function KnowledgePage() {
                   {(["all", "open", "in_progress", "resolved"] as const).map((f) => (
                     <button
                       key={f}
-                      onClick={() => setFilter(f)}
+                      onClick={() => { setFilter(f); setGapPage(1); }}
                       className="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
                       style={{
                         background: filter === f ? "var(--indigo)" : "var(--bg-elevated)",
@@ -256,8 +260,35 @@ export default function KnowledgePage() {
 
           {/* Gap cards */}
           <div className="flex flex-col gap-3">
-            {gapsLoading ? (
-              [1, 2, 3].map((i) => <div key={i} className="skeleton h-24 rounded-xl" />)
+            {gapsError ? (
+              <div className="glass-card p-10 flex flex-col items-center justify-center gap-3">
+                <AlertCircle size={40} style={{ color: "var(--crimson)", opacity: 0.6 }} />
+                <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+                  Failed to load knowledge gaps
+                </p>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  Something went wrong while fetching data. Please try again.
+                </p>
+                <button
+                  onClick={() => refetchGaps()}
+                  className="btn-primary text-xs py-2 px-4 flex items-center gap-2"
+                >
+                  <RefreshCw size={12} /> Retry
+                </button>
+              </div>
+            ) : gapsLoading ? (
+              [1, 2, 3].map((i) => (
+                <div key={i} className="glass-card p-4">
+                  <div className="flex items-start gap-3">
+                    <div className="skeleton" style={{ width: 40, height: 40, borderRadius: 12, flexShrink: 0 }} />
+                    <div className="flex-1">
+                      <div className="skeleton" style={{ width: "60%", height: 14, borderRadius: 6, marginBottom: 8 }} />
+                      <div className="skeleton" style={{ width: "40%", height: 10, borderRadius: 4, marginBottom: 6 }} />
+                      <div className="skeleton" style={{ width: "50%", height: 10, borderRadius: 4 }} />
+                    </div>
+                  </div>
+                </div>
+              ))
             ) : (gaps as KnowledgeGap[]).length === 0 ? (
               <div className="glass-card p-10 flex flex-col items-center justify-center gap-3">
                 <BookOpen size={40} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
@@ -272,13 +303,11 @@ export default function KnowledgePage() {
                 </button>
               </div>
             ) : (
-              (gaps as KnowledgeGap[]).map((gap, i) => (
-                <motion.div
-                  key={gap.gap_id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: i * 0.04 }}
+              (gaps as KnowledgeGap[]).slice((gapPage - 1) * GAP_PAGE_SIZE, gapPage * GAP_PAGE_SIZE).map((gap, i) => (
+                <div
+                  key={gap.gap_id || `gap-${i}`}
                   className="glass-card overflow-hidden"
+                  style={{ minHeight: 72 }}
                 >
                   {/* Gap header */}
                   <div
@@ -468,10 +497,35 @@ export default function KnowledgePage() {
                       </motion.div>
                     )}
                   </AnimatePresence>
-                </motion.div>
+                </div>
               ))
             )}
           </div>
+
+          {/* Pagination */}
+          {!gapsLoading && !gapsError && (gaps as KnowledgeGap[]).length > GAP_PAGE_SIZE && (
+            <div className="flex items-center justify-between mt-1">
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                Showing {Math.min((gapPage - 1) * GAP_PAGE_SIZE + 1, (gaps as KnowledgeGap[]).length)}–{Math.min(gapPage * GAP_PAGE_SIZE, (gaps as KnowledgeGap[]).length)} of {(gaps as KnowledgeGap[]).length} gaps
+              </p>
+              <div className="flex items-center gap-1">
+                {Array.from({ length: Math.ceil((gaps as KnowledgeGap[]).length / GAP_PAGE_SIZE) }, (_, i) => i + 1).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => { setGapPage(p); setExpanded(null); }}
+                    className="px-2.5 py-1 rounded-lg text-xs font-semibold transition-all"
+                    style={{
+                      background: gapPage === p ? "var(--indigo)" : "var(--bg-elevated)",
+                      color: gapPage === p ? "white" : "var(--text-secondary)",
+                      border: `1px solid ${gapPage === p ? "transparent" : "var(--border)"}`,
+                    }}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -501,15 +555,36 @@ export default function KnowledgePage() {
           </div>
 
           {/* Article grid */}
-          {articlesLoading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {[1, 2, 3, 4].map((i) => <div key={i} className="skeleton h-36 rounded-xl" />)}
+          {articlesError ? (
+            <div className="glass-card p-10 flex flex-col items-center justify-center gap-3">
+              <AlertCircle size={40} style={{ color: "var(--crimson)", opacity: 0.6 }} />
+              <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+                Failed to load articles
+              </p>
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                Something went wrong while fetching articles. Please try again.
+              </p>
+              <button
+                onClick={() => refetchArticles()}
+                className="btn-primary text-xs py-2 px-4 flex items-center gap-2"
+              >
+                <RefreshCw size={12} /> Retry
+              </button>
+            </div>
+          ) : articlesLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {[1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="skeleton h-36 rounded-xl" />)}
             </div>
           ) : (articles as KBArticle[]).length === 0 ? (
-            <div className="glass-card p-10 flex flex-col items-center justify-center gap-3">
-              <BookMarked size={40} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
-              <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                {articleSearch ? "No articles match your search." : "No published articles yet. Publish from a gap to add articles."}
+            <div className="glass-card p-14 flex flex-col items-center justify-center gap-3">
+              <BookOpen size={44} style={{ color: "var(--text-muted)", opacity: 0.35 }} />
+              <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+                {articleSearch ? "No articles match your search" : "No articles published yet"}
+              </p>
+              <p className="text-xs text-center max-w-xs" style={{ color: "var(--text-muted)" }}>
+                {articleSearch
+                  ? "Try adjusting your search terms or clearing the filter."
+                  : "Published articles will appear here. Head to the Knowledge Gaps tab to detect gaps and publish AI-drafted articles."}
               </p>
             </div>
           ) : (

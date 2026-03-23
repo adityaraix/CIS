@@ -1,16 +1,170 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Sparkles, Send, RefreshCw, BookOpen, AlertTriangle,
-  Clock, Star, ChevronRight, Loader2,
+  Clock, Star, ChevronRight, Loader2, MessageSquare, Wrench,
 } from "lucide-react";
 import { copilotApi } from "@/lib/api";
 import { useUIStore } from "@/store/uiStore";
 import { cn } from "@/lib/utils";
 
 const TONES = ["professional", "empathetic", "concise", "formal"] as const;
+
+type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+function ChatInterface({ ticketId }: { ticketId?: string | null }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll to bottom on new messages
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, chatLoading]);
+
+  const sendMessage = async () => {
+    const trimmed = input.trim();
+    if (!trimmed || chatLoading) return;
+
+    const userMsg: ChatMessage = { role: "user", content: trimmed };
+    setMessages((prev) => [...prev, userMsg]);
+    setInput("");
+    setChatLoading(true);
+
+    try {
+      const res = await copilotApi.chat(trimmed, ticketId ?? undefined);
+      const reply = res.data.reply ?? "Sorry, I could not generate a response.";
+      setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: "Something went wrong. Please try again." },
+      ]);
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  };
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0">
+      {/* Messages area */}
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-2.5"
+      >
+        {messages.length === 0 && (
+          <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
+            <MessageSquare size={28} style={{ color: "var(--text-muted)" }} />
+            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+              Ask me anything about tickets, customers, or support best practices.
+            </p>
+          </div>
+        )}
+
+        {messages.map((msg, i) => (
+          <div
+            key={`msg-${i}-${msg.role}`}
+            className={cn(
+              "flex",
+              msg.role === "user" ? "justify-end" : "justify-start"
+            )}
+          >
+            <div
+              className={cn(
+                "max-w-[85%] px-3 py-2 rounded-xl text-xs leading-relaxed whitespace-pre-wrap",
+                msg.role === "user" ? "rounded-br-sm" : "rounded-bl-sm"
+              )}
+              style={{
+                background:
+                  msg.role === "user"
+                    ? "var(--indigo, #6366F1)"
+                    : "var(--bg-elevated)",
+                color:
+                  msg.role === "user"
+                    ? "white"
+                    : "var(--text-primary)",
+                border:
+                  msg.role === "assistant"
+                    ? "1px solid var(--border)"
+                    : "none",
+              }}
+            >
+              {msg.content}
+            </div>
+          </div>
+        ))}
+
+        {/* Typing indicator */}
+        {chatLoading && (
+          <div className="flex justify-start">
+            <div
+              className="flex items-center gap-2 px-3 py-2 rounded-xl rounded-bl-sm text-xs"
+              style={{
+                background: "var(--bg-elevated)",
+                border: "1px solid var(--border)",
+                color: "var(--text-muted)",
+              }}
+            >
+              <Loader2 size={12} className="animate-spin" />
+              Thinking...
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Input area */}
+      <div
+        className="p-3 flex gap-2 items-end"
+        style={{ borderTop: "1px solid var(--border)" }}
+      >
+        <textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={handleKeyDown}
+          disabled={chatLoading}
+          placeholder="Type a message..."
+          rows={1}
+          className="flex-1 resize-none rounded-lg px-3 py-2 text-xs outline-none"
+          style={{
+            background: "var(--bg-elevated)",
+            color: "var(--text-primary)",
+            border: "1px solid var(--border)",
+            maxHeight: 80,
+            opacity: chatLoading ? 0.6 : 1,
+          }}
+        />
+        <button
+          onClick={sendMessage}
+          disabled={chatLoading || !input.trim()}
+          className="flex items-center justify-center rounded-lg p-2 transition-all"
+          style={{
+            background: input.trim() && !chatLoading ? "var(--indigo, #6366F1)" : "var(--bg-elevated)",
+            color: input.trim() && !chatLoading ? "white" : "var(--text-muted)",
+            border: "1px solid var(--border)",
+            opacity: chatLoading ? 0.6 : 1,
+          }}
+        >
+          <Send size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function CopilotPanel() {
   const { copilotOpen, activeTicketId } = useUIStore();
@@ -19,6 +173,7 @@ export function CopilotPanel() {
   const [kbSuggestions, setKbSuggestions] = useState<string[]>([]);
   const [actions, setActions] = useState<string[]>([]);
   const [loading, setLoading] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"chat" | "tools">("chat");
 
   const generateDraft = async () => {
     if (!activeTicketId) return;
@@ -33,7 +188,7 @@ export function CopilotPanel() {
         setDraft(text.slice(0, i));
       }
     } catch {
-      setDraft("⚠️ Could not generate draft. Try again.");
+      setDraft("Could not generate draft. Try again.");
     } finally {
       setLoading(null);
     }
@@ -79,9 +234,9 @@ export function CopilotPanel() {
             borderLeft: "1px solid var(--border)",
           }}
         >
-          <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4 min-w-[320px]">
+          <div className="flex flex-col h-full min-w-[320px]">
             {/* Header */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 p-4 pb-3">
               <div
                 className="w-8 h-8 rounded-lg flex items-center justify-center"
                 style={{ background: "linear-gradient(135deg, #6366F1, #a78bfa)" }}
@@ -93,23 +248,51 @@ export function CopilotPanel() {
                   AI Copilot
                 </p>
                 <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  {activeTicketId ? `Ticket active` : "Select a ticket"}
+                  {activeTicketId ? "Ticket active" : "Ask me anything"}
                 </p>
               </div>
             </div>
 
-            {!activeTicketId ? (
+            {/* Tabs - only when ticket is active */}
+            {activeTicketId && (
               <div
-                className="flex flex-col items-center justify-center gap-3 py-12 rounded-xl text-center"
-                style={{ background: "var(--bg-elevated)", border: "1px dashed var(--border)" }}
+                className="flex mx-4 mb-2 rounded-lg overflow-hidden"
+                style={{ background: "var(--bg-elevated)", border: "1px solid var(--border)" }}
               >
-                <Sparkles size={32} style={{ color: "var(--text-muted)" }} />
-                <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-                  Open a ticket to activate the AI Copilot
-                </p>
+                <button
+                  onClick={() => setActiveTab("chat")}
+                  className={cn(
+                    "flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium transition-all"
+                  )}
+                  style={{
+                    background: activeTab === "chat" ? "var(--indigo, #6366F1)" : "transparent",
+                    color: activeTab === "chat" ? "white" : "var(--text-secondary)",
+                  }}
+                >
+                  <MessageSquare size={12} />
+                  Chat
+                </button>
+                <button
+                  onClick={() => setActiveTab("tools")}
+                  className={cn(
+                    "flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium transition-all"
+                  )}
+                  style={{
+                    background: activeTab === "tools" ? "var(--indigo, #6366F1)" : "transparent",
+                    color: activeTab === "tools" ? "white" : "var(--text-secondary)",
+                  }}
+                >
+                  <Wrench size={12} />
+                  Tools
+                </button>
               </div>
+            )}
+
+            {/* Content area */}
+            {!activeTicketId || activeTab === "chat" ? (
+              <ChatInterface ticketId={activeTicketId} />
             ) : (
-              <>
+              <div className="flex-1 overflow-y-auto p-4 pt-2 flex flex-col gap-4">
                 {/* Draft generator */}
                 <Section title="Draft Reply" icon={<Send size={13} />}>
                   {/* Tone picker */}
@@ -207,7 +390,7 @@ export function CopilotPanel() {
 
                 {/* SLA Countdown */}
                 <SLATimer />
-              </>
+              </div>
             )}
           </div>
         </motion.aside>

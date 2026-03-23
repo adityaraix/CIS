@@ -142,7 +142,7 @@ export default function CallsPage() {
 
   const pageSize = 15;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError: callsError, refetch } = useQuery({
     queryKey: ["calls", page, sentimentFilter],
     queryFn: () =>
       callsApi.list({ page, page_size: pageSize }).then((r) => r.data),
@@ -429,6 +429,11 @@ export default function CallsPage() {
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="skeleton h-14 rounded-xl" />
             ))}
+          </div>
+        ) : callsError ? (
+          <div className="flex flex-col items-center gap-3 py-10">
+            <p className="text-sm" style={{ color: "var(--crimson)" }}>Failed to load calls.</p>
+            <button className="btn-ghost px-4 py-2 text-xs" onClick={() => refetch()}>Retry</button>
           </div>
         ) : (
           <div className="overflow-x-auto">

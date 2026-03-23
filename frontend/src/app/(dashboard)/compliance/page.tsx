@@ -70,16 +70,22 @@ export default function CompliancePage() {
         severity: filterSeverity !== "all" ? filterSeverity : undefined,
         unresolved_only: filterStatus === "unresolved" ? true : undefined,
       }).then((r) => r.data as ComplianceFlag[]),
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
   });
 
-  const { data: stats } = useQuery({
+  const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ["compliance-stats"],
     queryFn: () => complianceApi.getStats(30).then((r) => r.data),
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
   });
 
-  const { data: scoreAvg } = useQuery({
+  const { data: scoreAvg, isLoading: scoreAvgLoading } = useQuery({
     queryKey: ["compliance-score-averages"],
     queryFn: () => complianceApi.getScoreAverages().then((r) => r.data as Record<string, number>),
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
   });
 
   const resolveMutation = useMutation({
@@ -132,8 +138,18 @@ export default function CompliancePage() {
     <div className="flex flex-col gap-5">
       {/* Header Stats */}
       <div className="stat-grid">
-        {[
-          {
+        {statsLoading ? (
+          [1, 2, 3, 4].map((i) => (
+            <div key={i} className="glass-card p-4 flex items-center gap-3">
+              <div className="skeleton w-9 h-9 rounded-xl flex-shrink-0" />
+              <div className="flex-1">
+                <div className="skeleton h-6 w-16 rounded-lg mb-1" />
+                <div className="skeleton h-3 w-24 rounded-lg" />
+              </div>
+            </div>
+          ))
+        ) : (
+          [{
             label: "Active Violations",
             value: unresolvedCount,
             sub: `${totalCount} total`,
@@ -160,30 +176,30 @@ export default function CompliancePage() {
             sub: "last 30 days",
             color: "var(--indigo)",
             icon: <Lock size={16} />,
-          },
-        ].map((s, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.05 }}
-            className="glass-card p-4 flex items-center gap-3"
-          >
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-              style={{ background: `${s.color}18`, color: s.color }}
+          }].map((s, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+              className="glass-card p-4 flex items-center gap-3"
             >
-              {s.icon}
-            </div>
-            <div>
-              <p className="font-mono font-bold text-xl leading-none" style={{ color: s.color }}>
-                {s.value}
-              </p>
-              <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{s.label}</p>
-              <p className="text-xs" style={{ color: "var(--text-muted)", opacity: 0.7 }}>{s.sub}</p>
-            </div>
-          </motion.div>
-        ))}
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                style={{ background: `${s.color}18`, color: s.color }}
+              >
+                {s.icon}
+              </div>
+              <div>
+                <p className="font-mono font-bold text-xl leading-none" style={{ color: s.color }}>
+                  {s.value}
+                </p>
+                <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{s.label}</p>
+                <p className="text-xs" style={{ color: "var(--text-muted)", opacity: 0.7 }}>{s.sub}</p>
+              </div>
+            </motion.div>
+          ))
+        )}
       </div>
 
       {/* Charts Row */}
@@ -195,13 +211,19 @@ export default function CompliancePage() {
               Compliance Radar
             </h3>
           </div>
-          <ResponsiveContainer width="100%" height={220}>
-            <RadarChart data={radarData}>
-              <PolarGrid stroke="var(--border)" />
-              <PolarAngleAxis dataKey="criteria" tick={{ fill: "var(--text-muted)", fontSize: 10 }} />
-              <Radar name="Score" dataKey="value" stroke="#6366F1" fill="#6366F1" fillOpacity={0.2} strokeWidth={2} />
-            </RadarChart>
-          </ResponsiveContainer>
+          {scoreAvgLoading ? (
+            <div className="h-[220px] flex items-center justify-center">
+              <div className="skeleton w-40 h-40 rounded-full" />
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={220}>
+              <RadarChart data={radarData}>
+                <PolarGrid stroke="var(--border)" />
+                <PolarAngleAxis dataKey="criteria" tick={{ fill: "var(--text-muted)", fontSize: 10 }} />
+                <Radar name="Score" dataKey="value" stroke="#6366F1" fill="#6366F1" fillOpacity={0.2} strokeWidth={2} />
+              </RadarChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
         <div className="glass-card p-5">
@@ -316,9 +338,16 @@ export default function CompliancePage() {
             {[1, 2, 3].map((i) => <div key={i} className="skeleton h-14 rounded-xl" />)}
           </div>
         ) : displayed.length === 0 ? (
-          <div className="py-12 flex flex-col items-center gap-2">
-            <CheckCircle2 size={36} style={{ color: "var(--emerald)", opacity: 0.5 }} />
-            <p className="text-sm" style={{ color: "var(--text-muted)" }}>No flags matching current filters</p>
+          <div className="py-14 flex flex-col items-center gap-3">
+            <Shield size={44} style={{ color: "var(--emerald)", opacity: 0.4 }} />
+            <p className="text-sm font-semibold" style={{ color: "var(--text-primary)" }}>
+              No compliance flags found
+            </p>
+            <p className="text-xs text-center max-w-sm" style={{ color: "var(--text-muted)" }}>
+              {filterSeverity !== "all" || filterStatus !== "all"
+                ? "No flags match the current filters. Try adjusting severity or status filters to see more results."
+                : "Great news! There are no compliance violations to review. Flags will appear here when the system detects policy violations, PII exposures, or other compliance issues."}
+            </p>
           </div>
         ) : (
           <div className="flex flex-col gap-2">

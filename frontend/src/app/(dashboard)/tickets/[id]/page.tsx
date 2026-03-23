@@ -165,7 +165,7 @@ export default function TicketDetailPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [statusDropdownOpen]);
 
-  const { data: ticket, isLoading } = useQuery({
+  const { data: ticket, isLoading, isError: ticketError } = useQuery({
     queryKey: ["ticket", id],
     queryFn: () => ticketsApi.get(id).then((r) => r.data as Ticket),
   });
@@ -182,6 +182,7 @@ export default function TicketDetailPage() {
       setAuditResult(res.data as AuditResult);
       queryClient.invalidateQueries({ queryKey: ["ticket", id] });
     },
+    onError: () => { setSuccessMessage("Error: Audit failed. Please try again."); setTimeout(() => setSuccessMessage(null), 3000); },
   });
 
   const draftMutation = useMutation({
@@ -191,6 +192,7 @@ export default function TicketDetailPage() {
       setDraftReply(data?.draft_text || "");
       setDraftMeta({ tone_used: data?.tone_used, confidence_score: data?.confidence_score });
     },
+    onError: () => { setSuccessMessage("Error: Draft generation failed."); setTimeout(() => setSuccessMessage(null), 3000); },
   });
 
   const routingMutation = useMutation({
@@ -202,6 +204,7 @@ export default function TicketDetailPage() {
       setTimeout(() => setSuccessMessage(null), 3000);
       queryClient.invalidateQueries({ queryKey: ["ticket", id] });
     },
+    onError: () => { setSuccessMessage("Error: Auto-assign failed."); setTimeout(() => setSuccessMessage(null), 3000); },
   });
 
   const detectIntentMutation = useMutation({
@@ -217,6 +220,7 @@ export default function TicketDetailPage() {
       }
       queryClient.invalidateQueries({ queryKey: ["ticket", id] });
     },
+    onError: () => { setSuccessMessage("Error: Intent detection failed."); setTimeout(() => setSuccessMessage(null), 3000); },
   });
 
   const complianceMutation = useMutation({
@@ -229,6 +233,7 @@ export default function TicketDetailPage() {
       setTimeout(() => setSuccessMessage(null), 3000);
       queryClient.invalidateQueries({ queryKey: ["ticket", id] });
     },
+    onError: () => { setSuccessMessage("Error: Compliance check failed."); setTimeout(() => setSuccessMessage(null), 3000); },
   });
 
   const sentimentMutation = useMutation({
@@ -240,6 +245,7 @@ export default function TicketDetailPage() {
       setTimeout(() => setSuccessMessage(null), 3000);
       queryClient.invalidateQueries({ queryKey: ["ticket", id] });
     },
+    onError: () => { setSuccessMessage("Error: Sentiment analysis failed."); setTimeout(() => setSuccessMessage(null), 3000); },
   });
 
   const statusMutation = useMutation({
@@ -272,6 +278,18 @@ export default function TicketDetailPage() {
     return (
       <div className="flex flex-col gap-4">
         {[1, 2, 3].map((i) => <div key={i} className="skeleton h-32 rounded-xl" />)}
+      </div>
+    );
+  }
+
+  if (ticketError) {
+    return (
+      <div className="glass-card p-10 text-center flex flex-col items-center gap-4">
+        <AlertCircle size={32} style={{ color: "var(--crimson)" }} />
+        <p style={{ color: "var(--crimson)" }}>Failed to load ticket. Please try again.</p>
+        <button className="btn-ghost px-4 py-2 text-sm" onClick={() => router.back()}>
+          Go Back
+        </button>
       </div>
     );
   }
@@ -331,7 +349,7 @@ export default function TicketDetailPage() {
               <RiskBadge level={ticket.priority} size="sm" />
 
               {/* Status dropdown */}
-              <div ref={statusDropdownRef} style={{ position: "relative" }}>
+              <div ref={statusDropdownRef} style={{ position: "relative", zIndex: 2 }}>
                 <button
                   onClick={() => setStatusDropdownOpen(o => !o)}
                   disabled={statusMutation.isPending}
@@ -355,7 +373,7 @@ export default function TicketDetailPage() {
                 </button>
                 {statusDropdownOpen && (
                   <div style={{
-                    position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 50,
+                    position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 100,
                     background: "var(--bg-card)", border: "1px solid var(--border)",
                     borderRadius: 10, padding: "4px", minWidth: 175,
                     boxShadow: "0 12px 40px rgba(0,0,0,0.35)",

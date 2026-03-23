@@ -45,6 +45,8 @@ export default function TicketsPage() {
       )
     : tickets;
 
+  const expandedTicket = expandedId ? filtered.find((t) => t.id === expandedId) ?? null : null;
+
   const getSentimentEmoji = (sentiment?: string) => {
     const emojis: Record<string, string> = {
       positive: "😊",
@@ -85,7 +87,7 @@ export default function TicketsPage() {
             className="nx-input pl-9"
             placeholder='Search tickets… e.g. "refund issue"'
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setExpandedId(null); }}
           />
         </div>
 
@@ -367,10 +369,10 @@ export default function TicketsPage() {
                     <div className="flex items-start justify-between gap-4 mb-5">
                       <div className="flex-1 min-w-0">
                         <h2 className="font-semibold text-lg leading-tight" style={{ color: "var(--text-primary)" }}>
-                          {filtered.find((t) => t.id === expandedId)?.subject}
+                          {expandedTicket?.subject}
                         </h2>
                         <p className="text-xs font-mono mt-2" style={{ color: "var(--text-muted)" }}>
-                          #{filtered.find((t) => t.id === expandedId)?.ticket_number}
+                          #{expandedTicket?.ticket_number}
                         </p>
                       </div>
                       <motion.button
@@ -415,12 +417,12 @@ export default function TicketsPage() {
                           Description
                         </p>
                         <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                          {filtered.find((t) => t.id === expandedId)?.description}
+                          {expandedTicket?.description}
                         </p>
                       </motion.div>
 
                       {/* SLA Deadline */}
-                      {filtered.find((t) => t.id === expandedId)?.sla_deadline && (
+                      {expandedTicket?.sla_deadline && (
                         <motion.div
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
@@ -435,13 +437,13 @@ export default function TicketsPage() {
                             SLA Deadline
                           </p>
                           <p className="text-sm font-medium" style={{ color: "var(--amber)" }}>
-                            {new Date(filtered.find((t) => t.id === expandedId)?.sla_deadline || "").toLocaleString()}
+                            {new Date(expandedTicket?.sla_deadline || "").toLocaleString()}
                           </p>
                         </motion.div>
                       )}
 
                       {/* Intent Summary */}
-                      {filtered.find((t) => t.id === expandedId)?.detected_intent && (
+                      {expandedTicket?.detected_intent && (
                         <motion.div
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
@@ -456,7 +458,7 @@ export default function TicketsPage() {
                             Detected Intent
                           </p>
                           <p className="text-sm font-medium" style={{ color: "var(--indigo)" }}>
-                            {capitalize(filtered.find((t) => t.id === expandedId)?.detected_intent || "")}
+                            {capitalize(expandedTicket?.detected_intent || "")}
                           </p>
                         </motion.div>
                       )}

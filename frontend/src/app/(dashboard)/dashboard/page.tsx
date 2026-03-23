@@ -22,21 +22,25 @@ export default function DashboardPage() {
     queryKey: ["dashboard-overview"],
     queryFn: () => dashboardApi.overview().then((r) => r.data),
     refetchInterval: 30_000,
+    staleTime: 60_000,
   });
 
   const { data: leaderboard = [], isLoading: lbLoading } = useQuery({
     queryKey: ["leaderboard"],
     queryFn: () => dashboardApi.leaderboard(10).then((r) => r.data),
+    staleTime: 60_000,
   });
 
-  const { data: trends = [] } = useQuery({
+  const { data: trends = [], isError: trendsError } = useQuery({
     queryKey: ["escalation-trends"],
     queryFn: () => dashboardApi.escalationTrends(14).then((r) => r.data),
+    staleTime: 60_000,
   });
 
-  const { data: teamData } = useQuery({
+  const { data: teamData, isError: teamError } = useQuery({
     queryKey: ["team-comparison"],
     queryFn: () => dashboardApi.teamComparison().then((r) => r.data),
+    staleTime: 60_000,
   });
 
   return (
@@ -89,6 +93,11 @@ export default function DashboardPage() {
               </p>
             </div>
           </div>
+          {trendsError ? (
+            <div className="flex items-center justify-center h-[160px]">
+              <p className="text-xs" style={{ color: "var(--crimson)" }}>Failed to load chart</p>
+            </div>
+          ) : (
           <ResponsiveContainer width="100%" height={160}>
             <AreaChart data={trends}>
               <defs>
@@ -138,6 +147,7 @@ export default function DashboardPage() {
               />
             </AreaChart>
           </ResponsiveContainer>
+          )}
         </div>
 
         {/* AI Team Insights */}
@@ -148,7 +158,11 @@ export default function DashboardPage() {
               AI Team Insights
             </h3>
           </div>
-          {teamData ? (
+          {teamError ? (
+            <div className="flex items-center justify-center py-6">
+              <p className="text-xs" style={{ color: "var(--crimson)" }}>Failed to load insights</p>
+            </div>
+          ) : teamData ? (
             <>
               <div className="flex items-center justify-between p-3 rounded-xl" style={{ background: "var(--bg-elevated)" }}>
                 <span className="text-xs" style={{ color: "var(--text-muted)" }}>Team vs Company</span>
@@ -160,13 +174,13 @@ export default function DashboardPage() {
                 </span>
               </div>
 
-              {teamData.insights?.key_strengths?.slice(0, 2).map((s: string, i: number) => (
+              {teamData?.insights?.key_strengths?.slice(0, 2)?.map((s: string, i: number) => (
                 <div key={i} className="flex items-start gap-2">
                   <span style={{ color: "var(--emerald)", fontSize: 14, flexShrink: 0 }}>✓</span>
                   <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{s}</p>
                 </div>
               ))}
-              {teamData.insights?.improvement_areas?.slice(0, 1).map((a: string, i: number) => (
+              {teamData?.insights?.improvement_areas?.slice(0, 1)?.map((a: string, i: number) => (
                 <div key={i} className="flex items-start gap-2">
                   <span style={{ color: "var(--amber)", fontSize: 14, flexShrink: 0 }}>⚡</span>
                   <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{a}</p>
@@ -188,49 +202,73 @@ export default function DashboardPage() {
       </div>
 
       {/* Quick stats row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="glass-card p-4 flex items-center gap-4">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-            style={{ background: "rgba(239,68,68,0.1)" }}
-          >
-            <ShieldAlert size={18} style={{ color: "var(--crimson)" }} />
-          </div>
-          <div>
-            <p className="font-mono font-bold text-xl" style={{ color: "var(--text-primary)" }}>
-              {overview?.compliance_flag_count ?? 0}
-            </p>
-            <p className="text-xs" style={{ color: "var(--text-muted)" }}>Compliance Flags</p>
-          </div>
-        </div>
-        <div className="glass-card p-4 flex items-center gap-4">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-            style={{ background: "rgba(99,102,241,0.1)" }}
-          >
-            <BarChart2 size={18} style={{ color: "var(--indigo)" }} />
-          </div>
-          <div>
-            <p className="font-mono font-bold text-xl" style={{ color: "var(--text-primary)" }}>
-              {overview?.avg_call_score?.toFixed(1) ?? "—"}
-            </p>
-            <p className="text-xs" style={{ color: "var(--text-muted)" }}>Avg Call Score</p>
-          </div>
-        </div>
-        <div className="glass-card p-4 flex items-center gap-4">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-            style={{ background: "rgba(16,185,129,0.1)" }}
-          >
-            <Clock size={18} style={{ color: "var(--emerald)" }} />
-          </div>
-          <div>
-            <p className="font-mono font-bold text-xl" style={{ color: "var(--text-primary)" }}>
-              {overview?.avg_resolution_hours?.toFixed(1) ?? "—"}h
-            </p>
-            <p className="text-xs" style={{ color: "var(--text-muted)" }}>Avg Resolution</p>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {ovLoading ? (
+          <>
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="skeleton h-[72px] rounded-xl" />
+            ))}
+          </>
+        ) : (
+          <>
+            <div className="glass-card p-4 flex items-center gap-4">
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                style={{ background: "rgba(239,68,68,0.1)" }}
+              >
+                <ShieldAlert size={18} style={{ color: "var(--crimson)" }} />
+              </div>
+              <div>
+                <p className="font-mono font-bold text-xl" style={{ color: "var(--text-primary)" }}>
+                  {overview?.compliance_flag_count ?? 0}
+                </p>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>Compliance Flags</p>
+              </div>
+            </div>
+            <div className="glass-card p-4 flex items-center gap-4">
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                style={{ background: "rgba(99,102,241,0.1)" }}
+              >
+                <BarChart2 size={18} style={{ color: "var(--indigo)" }} />
+              </div>
+              <div>
+                <p className="font-mono font-bold text-xl" style={{ color: "var(--text-primary)" }}>
+                  {overview?.avg_call_score?.toFixed(1) ?? "—"}
+                </p>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>Avg Call Score</p>
+              </div>
+            </div>
+            <div className="glass-card p-4 flex items-center gap-4">
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                style={{ background: "rgba(16,185,129,0.1)" }}
+              >
+                <Clock size={18} style={{ color: "var(--emerald)" }} />
+              </div>
+              <div>
+                <p className="font-mono font-bold text-xl" style={{ color: "var(--text-primary)" }}>
+                  {overview?.avg_resolution_hours?.toFixed(1) ?? "—"}h
+                </p>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>Avg Resolution</p>
+              </div>
+            </div>
+            <div className="glass-card p-4 flex items-center gap-4">
+              <div
+                className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                style={{ background: "rgba(245,158,11,0.1)" }}
+              >
+                <Ticket size={18} style={{ color: "#F59E0B" }} />
+              </div>
+              <div>
+                <p className="font-mono font-bold text-xl" style={{ color: "var(--text-primary)" }}>
+                  {overview?.pending_tickets ?? overview?.total_tickets ?? 0}
+                </p>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>Pending Tickets</p>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -177,6 +177,8 @@ export const copilotApi = {
     api.post("/copilot/suggest-kb", { ticket_id: ticketId }),
   suggestActions: (ticketId: string) =>
     api.post("/copilot/suggest-actions", { ticket_id: ticketId }),
+  chat: (message: string, ticketId?: string) =>
+    api.post("/copilot/chat", { message, ticket_id: ticketId }),
 };
 
 // ── Customers ─────────────────────────────────────────
