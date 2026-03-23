@@ -223,7 +223,7 @@ async def get_score_averages(
         )
     ).first()
 
-    def _round(v: float | None) -> float:
+    def _round(v) -> float:
         return round(float(v), 1) if v is not None else 0.0
 
     out = {

@@ -41,9 +41,13 @@ async def get_alerts_summary(
         .where(ChurnAlert.status == AlertStatus.ACTIVE)
     )
     pattern_count = await db.scalar(select(func.count()).select_from(CustomerInsight))
-    sla_count = await db.scalar(
-        select(func.count()).select_from(SLAAlert).where(SLAAlert.acknowledged.is_(False))
-    )
+    try:
+        sla_count = await db.scalar(
+            select(func.count()).select_from(SLAAlert).where(SLAAlert.acknowledged.is_(False))
+        )
+    except Exception:
+        await db.rollback()
+        sla_count = 0
     c = int(churn_count or 0)
     p = int(pattern_count or 0)
     s = int(sla_count or 0)

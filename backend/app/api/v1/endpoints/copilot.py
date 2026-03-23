@@ -3,16 +3,21 @@ Agent Copilot endpoints — AI-assisted drafting and suggestions.
 """
 
 from uuid import UUID
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.core.database import get_db
 from app.models.user import User
+from app.models.ticket import Ticket
 from app.schemas.copilot import DraftRequest, DraftResponse, KBSearchRequest, KBArticleResponse, CopilotSuggestion
 from app.middleware.auth import get_current_user, require_agent
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/copilot", tags=["Agent Copilot"])
 
@@ -21,6 +26,12 @@ class DraftReplyRequest(BaseModel):
     """Simplified request used by the frontend ticket detail page."""
     ticket_id: UUID
     tone: str = "professional"
+
+
+class ChatRequest(BaseModel):
+    """Request body for the copilot chat endpoint."""
+    message: str
+    ticket_id: Optional[UUID] = None
 
 
 @router.post("/draft-reply")
@@ -148,3 +159,51 @@ async def search_knowledge_base(
         )
         for a in articles
     ]
+
+
+@router.post("/chat")
+async def copilot_chat(
+    payload: ChatRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """AI chatbot endpoint for the copilot panel."""
+    from app.services.ai.llm_client import chat_completion
+
+    system_prompt = (
+        "You are an AI assistant for a support intelligence platform. "
+        "Help agents with their questions about tickets, customers, and support best practices. "
+        "Be concise, helpful, and professional."
+    )
+
+    # If a ticket_id is provided, fetch ticket context and enrich the prompt
+    ticket_context = ""
+    if payload.ticket_id:
+        try:
+            result = await db.execute(
+                select(Ticket).where(Ticket.id == payload.ticket_id)
+            )
+            ticket = result.scalar_one_or_none()
+            if ticket:
+                ticket_context = (
+                    f"\n\nCurrent ticket context:\n"
+                    f"- Subject: {ticket.subject}\n"
+                    f"- Status: {ticket.status}\n"
+                    f"- Priority: {ticket.priority}\n"
+                    f"- Category: {getattr(ticket, 'category', 'N/A')}\n"
+                    f"- Description: {getattr(ticket, 'description', 'N/A')}\n"
+                )
+        except Exception as e:
+            logger.warning(f"Could not fetch ticket {payload.ticket_id}: {e}")
+
+    messages = [
+        {"role": "system", "content": system_prompt + ticket_context},
+        {"role": "user", "content": payload.message},
+    ]
+
+    try:
+        reply = await chat_completion(messages=messages, db=db, temperature=0.5)
+        return {"reply": reply}
+    except Exception as e:
+        logger.error(f"Copilot chat error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to generate AI response.")

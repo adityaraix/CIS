@@ -165,7 +165,7 @@ class PatternDetector:
         return [
             {
                 "sentiment": s.overall_sentiment.value,
-                "frustration": s.frustration_level,
+                "frustration": s.frustration_detected,
                 "date": s.created_at.isoformat(),
             }
             for s in sentiments

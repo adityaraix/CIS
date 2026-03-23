@@ -4,7 +4,7 @@ For local/free models running on Ollama.
 """
 
 import time
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 import httpx
 from openai import AsyncOpenAI
@@ -12,7 +12,7 @@ from openai import AsyncOpenAI
 from app.services.ai.providers.base import BaseProvider
 
 
-def _normalize_openai_base_url(raw: str | None) -> str:
+def _normalize_openai_base_url(raw: Optional[str]) -> str:
     """
     Build OpenAI-SDK base URL for Ollama (must end with /v1, no double slashes).
     Ollama serves OpenAI-compat at http://host:11434/v1
