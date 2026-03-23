@@ -1,46 +1,76 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
-  ArrowLeft, Play, Pause, Brain, Mic, Clock, User, Phone,
-  TrendingUp, Loader2, Smile, Frown, Meh, Volume2,
-  CheckCircle2, AlertCircle,
+  ArrowLeft,
+  Play,
+  Pause,
+  Brain,
+  Mic,
+  Clock,
+  User,
+  Phone,
+  Loader2,
+  Smile,
+  Frown,
+  Meh,
+  Upload,
+  FileText,
+  Activity,
 } from "lucide-react";
 import { callsApi } from "@/lib/api";
-import { RiskBadge } from "@/components/shared/RiskBadge";
 import { ScoreCircle } from "@/components/shared/ScoreCircle";
+import { RiskBadge } from "@/components/shared/RiskBadge";
 import { timeAgo, capitalize, formatDate } from "@/lib/utils";
 
-type Call = {
+interface Call {
   id: string;
-  customer_name: string;
-  customer_phone: string;
+  call_reference: string;
+  customer_id: string;
+  agent_id?: string;
+  customer_name?: string;
+  customer_phone?: string;
   agent_name?: string;
-  duration_seconds: number;
+  duration_seconds?: number;
   call_type: string;
   status: string;
-  sentiment: string;
-  escalated: boolean;
-  recording_url?: string;
-  transcript?: string;
-  transcript_summary?: string;
-  overall_score?: number;
+  escalation_risk?: number;
+  audio_file_path?: string;
+  transcript_raw?: string;
+  summary?: string;
   created_at: string;
   audit_score?: {
-    overall: number;
-    empathy: number;
-    accuracy: number;
-    resolution: number;
-    communication: number;
-    compliance: number;
-    explanation?: string;
-    call_highlights?: string[];
-    improvement_areas?: string[];
+    overall_score: number;
+    greeting_verification_score: number;
+    knowledge_accuracy_score: number;
+    diagnosis_effectiveness_score: number;
+    listen_talk_ratio?: number | null;
+    empathy_score: number;
+    deescalation_score: number;
+    resolution_clarity_score: number;
+    closure_score: number;
   };
-};
+  sentiment_analysis?: {
+    overall_sentiment: string;
+    overall_score: number;
+    escalation_likelihood: number;
+    sentiment_timeline?: Array<Record<string, unknown>>;
+  };
+}
+
+function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem("auth-store");
+    const parsed = JSON.parse(raw || "{}");
+    return parsed?.state?.token ?? null;
+  } catch {
+    return null;
+  }
+}
 
 function formatDuration(secs: number) {
   const m = Math.floor(secs / 60);
@@ -48,7 +78,7 @@ function formatDuration(secs: number) {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-const SENTIMENT_COLOR: Record<string, string> = {
+const SENTIMENT_COLORS: Record<string, string> = {
   very_positive: "#10B981",
   positive: "#6366F1",
   neutral: "#94A3B8",
@@ -56,32 +86,25 @@ const SENTIMENT_COLOR: Record<string, string> = {
   very_negative: "#EF4444",
 };
 
-// Mock waveform bars
-function Waveform({ playing }: { playing: boolean }) {
-  const bars = Array.from({ length: 60 }, (_, i) => ({
-    h: 20 + Math.random() * 60,
-    id: i,
-  }));
-  return (
-    <div className="flex items-center gap-0.5 h-16 w-full">
-      {bars.map((b, i) => (
-        <motion.div
-          key={b.id}
-          className="rounded-full flex-1"
-          style={{
-            background: playing && i < 20 ? "var(--indigo)" : "var(--bg-elevated)",
-            height: `${b.h}%`,
-          }}
-          animate={playing ? { scaleY: [1, 0.6, 1.2, 0.8, 1] } : { scaleY: 1 }}
-          transition={{
-            duration: 0.8,
-            repeat: playing ? Infinity : 0,
-            delay: i * 0.02,
-          }}
-        />
-      ))}
-    </div>
-  );
+const CRITERIA: {
+  label: string;
+  key: keyof NonNullable<Call["audit_score"]>;
+}[] = [
+  { label: "Greeting", key: "greeting_verification_score" },
+  { label: "Knowledge", key: "knowledge_accuracy_score" },
+  { label: "Diagnosis", key: "diagnosis_effectiveness_score" },
+  { label: "Empathy", key: "empathy_score" },
+  { label: "De-escalation", key: "deescalation_score" },
+  { label: "Resolution", key: "resolution_clarity_score" },
+  { label: "Closure", key: "closure_score" },
+  { label: "Listen ratio", key: "listen_talk_ratio" },
+];
+
+function barColor(score: number) {
+  if (score >= 80) return "var(--emerald)";
+  if (score >= 65) return "var(--indigo)";
+  if (score >= 50) return "var(--amber)";
+  return "var(--crimson)";
 }
 
 export default function CallDetailPage() {
@@ -89,22 +112,95 @@ export default function CallDetailPage() {
   const router = useRouter();
   const id = params.id as string;
   const queryClient = useQueryClient();
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [audioSrc, setAudioSrc] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [uploadMsg, setUploadMsg] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
 
   const { data: call, isLoading } = useQuery({
     queryKey: ["call", id],
     queryFn: () => callsApi.get(id).then((r) => r.data as Call),
+    refetchInterval: (q) => {
+      const d = q.state.data as Call | undefined;
+      const s = d?.status;
+      return s === "transcribing" || s === "analyzing" ? 3000 : false;
+    },
   });
 
-  const auditMutation = useMutation({
+  const loadAudio = useCallback(async () => {
+    if (!call?.audio_file_path && !call?.id) return;
+    const token = getAuthToken();
+    if (!token) return;
+    try {
+      const url = callsApi.getAudioUrl(id);
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const u = URL.createObjectURL(blob);
+      setAudioSrc((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return u;
+      });
+    } catch {
+      setAudioSrc(null);
+    }
+  }, [call?.audio_file_path, call?.id, id]);
+
+  useEffect(() => {
+    if (call?.audio_file_path) loadAudio();
+    return () => {
+      setAudioSrc((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+    };
+  }, [call?.audio_file_path, loadAudio]);
+
+  const transcribeMut = useMutation({
+    mutationFn: () => callsApi.transcribe(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["call", id] }),
+  });
+  const auditMut = useMutation({
     mutationFn: () => callsApi.audit(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["call", id] }),
   });
+  const sentimentMut = useMutation({
+    mutationFn: () => callsApi.sentiment(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["call", id] }),
+  });
+  const summaryMut = useMutation({
+    mutationFn: () => callsApi.summary(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["call", id] }),
+  });
+
+  const uploadMut = useMutation({
+    mutationFn: (file: File) => callsApi.uploadAudio(id, file),
+    onSuccess: () => {
+      setUploadMsg("Processing started automatically.");
+      queryClient.invalidateQueries({ queryKey: ["call", id] });
+      queryClient.invalidateQueries({ queryKey: ["calls"] });
+    },
+  });
+
+  const onFile = (file: File | undefined) => {
+    if (!file) return;
+    const max = 50 * 1024 * 1024;
+    if (file.size > max) {
+      setUploadMsg("File too large (max 50MB).");
+      return;
+    }
+    uploadMut.mutate(file);
+  };
 
   if (isLoading) {
     return (
       <div className="flex flex-col gap-4">
-        {[1, 2, 3].map((i) => <div key={i} className="skeleton h-32 rounded-xl" />)}
+        {[1, 2, 3].map((i) => (
+          <div key={i} className="skeleton h-32 rounded-xl" />
+        ))}
       </div>
     );
   }
@@ -118,159 +214,334 @@ export default function CallDetailPage() {
   }
 
   const audit = call.audit_score;
-  const sentimentColor = SENTIMENT_COLOR[call.sentiment] || "#94A3B8";
+  const sentLabel = call.sentiment_analysis?.overall_sentiment ?? "";
+  const sentimentColor = SENTIMENT_COLORS[sentLabel] ?? "#94A3B8";
+  const highRisk = (call.escalation_risk ?? 0) > 0.6;
+
+  const STEPS = [
+    { key: "upload", label: "Audio", Icon: Upload, done: !!call.audio_file_path },
+    { key: "transcribe", label: "Transcript", Icon: Mic, done: !!call.transcript_raw },
+    { key: "audit", label: "Audit", Icon: Brain, done: !!call.audit_score },
+    {
+      key: "sentiment",
+      label: "Sentiment",
+      Icon: Activity,
+      done: !!call.sentiment_analysis,
+    },
+    { key: "summary", label: "Summary", Icon: FileText, done: !!call.summary },
+  ];
+
+  const timeline = call.sentiment_analysis?.sentiment_timeline ?? [];
+  const showSentimentChart = Array.isArray(timeline) && timeline.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Back + Header */}
       <div className="flex items-start gap-3">
-        <button onClick={() => router.back()} className="btn-ghost p-2 rounded-xl mt-0.5">
+        <button type="button" onClick={() => router.back()} className="btn-ghost mt-0.5 rounded-xl p-2">
           <ArrowLeft size={16} />
         </button>
         <div className="flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex flex-wrap items-center gap-2">
             <span
-              className="font-mono text-xs font-bold px-2 py-0.5 rounded"
+              className="rounded px-2 py-0.5 font-mono text-xs font-bold"
               style={{ background: "var(--bg-elevated)", color: "var(--indigo)" }}
             >
-              {id.slice(0, 8).toUpperCase()}
+              {call.call_reference}
             </span>
-            {call.escalated && <RiskBadge level="high" size="sm" />}
+            {highRisk && <RiskBadge level="high" size="sm" />}
           </div>
-          <h1 className="font-jakarta font-bold text-lg mt-1" style={{ color: "var(--text-primary)" }}>
-            {call.customer_name} — {capitalize(call.call_type || "Inbound")} Call
+          <h1 className="font-jakarta mt-1 text-lg font-bold" style={{ color: "var(--text-primary)" }}>
+            {call.customer_name ?? "Customer"} — {capitalize(call.call_type || "support")} call
           </h1>
-          <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-            {call.customer_phone} · {formatDuration(call.duration_seconds || 0)} ·{" "}
+          <p className="mt-0.5 text-xs" style={{ color: "var(--text-muted)" }}>
+            {call.customer_phone ?? "—"} · {formatDuration(call.duration_seconds || 0)} ·{" "}
             {timeAgo(call.created_at)}
           </p>
         </div>
-        <button
-          onClick={() => auditMutation.mutate()}
-          disabled={auditMutation.isPending}
-          className="btn-primary text-xs py-2 px-4 flex items-center gap-2"
-        >
-          {auditMutation.isPending ? (
-            <Loader2 size={12} className="animate-spin" />
-          ) : (
-            <Brain size={12} />
-          )}
-          AI Audit Call
-        </button>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        {/* Left — Player + Transcript */}
-        <div className="xl:col-span-2 flex flex-col gap-4">
-          {/* Audio Player */}
-          <div className="glass-card p-5">
-            <div className="flex items-center gap-2 mb-4">
-              <Volume2 size={14} style={{ color: "var(--indigo)" }} />
-              <h3 className="font-jakarta font-bold text-sm" style={{ color: "var(--text-primary)" }}>
-                Call Recording
-              </h3>
-            </div>
-            <Waveform playing={playing} />
-            <div className="flex items-center gap-3 mt-4">
-              <button
-                onClick={() => setPlaying(!playing)}
-                className="w-10 h-10 rounded-full flex items-center justify-center transition-all"
-                style={{ background: "var(--indigo)", color: "white" }}
+      {uploadMsg && (
+        <div className="banner banner-success gap-2 text-sm">
+          {uploadMsg}
+        </div>
+      )}
+
+      {/* Pipeline */}
+      <div className="glass-card flex flex-wrap items-center gap-3 p-4">
+        {STEPS.map((step, i) => {
+          const prevDone = i === 0 || STEPS[i - 1]?.done;
+          const done = step.done;
+          const active = prevDone && !done;
+          const Icon = step.Icon;
+          return (
+            <div key={step.key} className="flex items-center gap-2">
+              <div
+                className="flex h-9 w-9 items-center justify-center rounded-lg"
+                style={{
+                  background: done
+                    ? "rgba(16,185,129,0.15)"
+                    : active
+                      ? "rgba(99,102,241,0.2)"
+                      : "var(--bg-elevated)",
+                  color: done ? "var(--emerald)" : active ? "var(--indigo)" : "var(--text-muted)",
+                }}
               >
-                {playing ? <Pause size={16} /> : <Play size={16} />}
-              </button>
-              <div className="flex-1">
-                <div className="h-1 rounded-full" style={{ background: "var(--bg-elevated)" }}>
-                  <div
-                    className="h-full rounded-full"
-                    style={{ width: playing ? "33%" : "0%", background: "var(--indigo)", transition: "width 0.5s" }}
-                  />
-                </div>
-                <div className="flex justify-between mt-1">
-                  <span className="font-mono text-xs" style={{ color: "var(--text-muted)" }}>
-                    {playing ? "1:24" : "0:00"}
-                  </span>
-                  <span className="font-mono text-xs" style={{ color: "var(--text-muted)" }}>
-                    {formatDuration(call.duration_seconds || 0)}
-                  </span>
+                <Icon size={16} />
+              </div>
+              <span
+                className="text-xs font-semibold"
+                style={{ color: done || active ? "var(--text-primary)" : "var(--text-muted)" }}
+              >
+                {step.label}
+              </span>
+              {i < STEPS.length - 1 && (
+                <span className="px-1 text-xs" style={{ color: "var(--border)" }}>
+                  →
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <div className="flex flex-col gap-4 xl:col-span-2">
+          {!call.audio_file_path ? (
+            <div
+              className="glass-card flex flex-col items-center gap-3 p-8"
+              style={{
+                border: `2px dashed ${dragOver ? "var(--indigo)" : "var(--border)"}`,
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                onFile(e.dataTransfer.files[0]);
+              }}
+            >
+              <Upload size={32} style={{ color: "var(--text-muted)" }} />
+              <p className="text-center text-sm" style={{ color: "var(--text-secondary)" }}>
+                Drag & drop audio here, or choose a file
+              </p>
+              <input
+                type="file"
+                accept="audio/*"
+                className="hidden"
+                id="call-audio-up"
+                onChange={(e) => onFile(e.target.files?.[0])}
+              />
+              <label htmlFor="call-audio-up" className="btn-primary cursor-pointer px-4 py-2 text-sm">
+                {uploadMut.isPending ? <Loader2 className="animate-spin" size={16} /> : "Select file"}
+              </label>
+            </div>
+          ) : (
+            <div className="glass-card p-5">
+              <h3 className="font-jakarta mb-4 text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                Recording
+              </h3>
+              <audio
+                ref={audioRef}
+                src={audioSrc ?? undefined}
+                preload="metadata"
+                onTimeUpdate={() => setCurrentTime(audioRef.current?.currentTime ?? 0)}
+                onLoadedMetadata={() => setDuration(audioRef.current?.duration || 0)}
+                onEnded={() => setPlaying(false)}
+                className="hidden"
+              />
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!audioRef.current || !audioSrc) return;
+                    if (playing) {
+                      audioRef.current.pause();
+                      setPlaying(false);
+                    } else {
+                      void audioRef.current.play();
+                      setPlaying(true);
+                    }
+                  }}
+                  className="flex h-10 w-10 items-center justify-center rounded-full"
+                  style={{ background: "var(--indigo)", color: "#fff" }}
+                  disabled={!audioSrc}
+                >
+                  {playing ? <Pause size={16} /> : <Play size={16} />}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    className="h-2 w-full cursor-pointer rounded-full"
+                    style={{ background: "var(--bg-elevated)" }}
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      const pct = (e.clientX - r.left) / r.width;
+                      if (audioRef.current && duration) {
+                        audioRef.current.currentTime = pct * duration;
+                      }
+                    }}
+                  >
+                    <div
+                      className="h-2 rounded-full"
+                      style={{
+                        width: `${duration ? (currentTime / duration) * 100 : 0}%`,
+                        background: "var(--indigo)",
+                      }}
+                    />
+                  </button>
+                  <div className="mt-1 flex justify-between font-mono text-xs" style={{ color: "var(--text-muted)" }}>
+                    <span>{formatDuration(Math.floor(currentTime))}</span>
+                    <span>{formatDuration(Math.floor(duration))}</span>
+                  </div>
                 </div>
               </div>
+              {!audioSrc && <p className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>Loading audio…</p>}
             </div>
-            {!call.recording_url && (
-              <p className="text-xs mt-2 text-center" style={{ color: "var(--text-muted)" }}>
-                Recording preview — actual audio playback requires backend integration
-              </p>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            {call.audio_file_path &&
+              !call.transcript_raw &&
+              call.status !== "transcribing" && (
+                <button
+                  type="button"
+                  className="btn-ghost flex items-center gap-2 px-3 py-2 text-xs"
+                  disabled={transcribeMut.isPending}
+                  onClick={() => transcribeMut.mutate()}
+                >
+                  {transcribeMut.isPending ? <Loader2 className="animate-spin" size={14} /> : <Mic size={14} />}
+                  Transcribe
+                </button>
+              )}
+            {call.transcript_raw && !call.audit_score && (
+              <button
+                type="button"
+                className="btn-ghost flex items-center gap-2 px-3 py-2 text-xs"
+                disabled={auditMut.isPending}
+                onClick={() => auditMut.mutate()}
+              >
+                {auditMut.isPending ? <Loader2 className="animate-spin" size={14} /> : <Brain size={14} />}
+                Audit
+              </button>
+            )}
+            {call.transcript_raw && !call.sentiment_analysis && (
+              <button
+                type="button"
+                className="btn-ghost flex items-center gap-2 px-3 py-2 text-xs"
+                disabled={sentimentMut.isPending}
+                onClick={() => sentimentMut.mutate()}
+              >
+                {sentimentMut.isPending ? <Loader2 className="animate-spin" size={14} /> : <Activity size={14} />}
+                Sentiment
+              </button>
+            )}
+            {call.transcript_raw && !call.summary && (
+              <button
+                type="button"
+                className="btn-ghost flex items-center gap-2 px-3 py-2 text-xs"
+                disabled={summaryMut.isPending}
+                onClick={() => summaryMut.mutate()}
+              >
+                {summaryMut.isPending ? <Loader2 className="animate-spin" size={14} /> : <FileText size={14} />}
+                Summary
+              </button>
             )}
           </div>
 
-          {/* Transcript */}
           <div className="glass-card p-5">
-            <div className="flex items-center gap-2 mb-4">
-              <Mic size={14} style={{ color: "var(--indigo)" }} />
-              <h3 className="font-jakarta font-bold text-sm" style={{ color: "var(--text-primary)" }}>
-                AI Transcript
-              </h3>
-            </div>
-            {call.transcript ? (
+            <h3 className="font-jakarta mb-3 text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+              Transcript
+            </h3>
+            {call.transcript_raw ? (
               <div
-                className="p-4 rounded-xl text-sm leading-relaxed max-h-96 overflow-y-auto"
+                className="max-h-96 overflow-y-auto rounded-xl p-4 text-sm leading-relaxed"
                 style={{
                   background: "var(--bg-elevated)",
                   color: "var(--text-secondary)",
                   whiteSpace: "pre-wrap",
-                  fontFamily: "var(--font-inter)",
                 }}
               >
-                {call.transcript}
-              </div>
-            ) : call.transcript_summary ? (
-              <div>
-                <p className="text-xs mb-2 font-semibold" style={{ color: "var(--text-muted)" }}>
-                  SUMMARY
-                </p>
-                <div
-                  className="p-4 rounded-xl text-sm leading-relaxed"
-                  style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
-                >
-                  {call.transcript_summary}
-                </div>
+                {call.transcript_raw}
               </div>
             ) : (
-              <div
-                className="p-8 rounded-xl flex flex-col items-center gap-2 text-center"
-                style={{ background: "var(--bg-elevated)", border: "1px dashed var(--border)" }}
-              >
-                <Mic size={28} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
-                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  No transcript available. Transcription happens automatically when calls are uploaded.
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                No transcript yet.
+              </p>
+            )}
+            {call.summary && (
+              <div className="mt-4">
+                <p className="mb-1 text-[10px] font-bold uppercase" style={{ color: "var(--text-muted)" }}>
+                  Summary
                 </p>
+                <div
+                  className="rounded-xl p-4 text-sm leading-relaxed"
+                  style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
+                >
+                  {call.summary}
+                </div>
               </div>
             )}
           </div>
+
+          {showSentimentChart && (
+            <div className="glass-card p-5">
+              <h3 className="font-jakarta mb-4 text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                Sentiment timeline
+              </h3>
+              <div className="flex h-28 items-end gap-1">
+                {timeline.map((seg, idx) => {
+                  const score = Number(seg.score ?? seg.sentiment_score ?? 0);
+                  const sent =
+                    String(seg.sentiment ?? seg.overall_sentiment ?? "neutral").replace(/-/g, "_") || "neutral";
+                  const h = Math.min(100, Math.abs(score) * 100);
+                  const c = SENTIMENT_COLORS[sent] ?? "#94A3B8";
+                  const tsec = Number(seg.time_seconds ?? seg.start ?? idx * 10);
+                  const mm = Math.floor(tsec / 60);
+                  const ss = Math.floor(tsec % 60);
+                  return (
+                    <div key={idx} className="group relative flex-1" title={`${mm}:${ss.toString().padStart(2, "0")} — ${sent}`}>
+                      <motion.div
+                        className="w-full rounded-t"
+                        style={{ background: c, height: `${Math.max(8, h)}%` }}
+                        initial={{ height: 0 }}
+                        animate={{ height: `${Math.max(8, h)}%` }}
+                        transition={{ delay: idx * 0.02 }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-1 flex justify-between text-[10px]" style={{ color: "var(--text-muted)" }}>
+                <span>Start</span>
+                <span>End</span>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Right — Call Info + Scorecard */}
         <div className="flex flex-col gap-4">
-          {/* Call Info */}
           <div className="glass-card p-4">
-            <p className="text-xs font-bold mb-3" style={{ color: "var(--text-muted)" }}>
-              CALL DETAILS
+            <p className="mb-3 text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+              Call details
             </p>
             {[
               { label: "Customer", value: call.customer_name, icon: <User size={12} /> },
               { label: "Phone", value: call.customer_phone, icon: <Phone size={12} /> },
-              { label: "Agent", value: call.agent_name || "Unknown", icon: <User size={12} /> },
-              { label: "Type", value: capitalize(call.call_type || "inbound"), icon: <Phone size={12} /> },
+              { label: "Agent", value: call.agent_name || "—", icon: <User size={12} /> },
+              { label: "Type", value: capitalize(call.call_type || "support"), icon: <Phone size={12} /> },
               { label: "Duration", value: formatDuration(call.duration_seconds || 0), icon: <Clock size={12} /> },
               { label: "Date", value: formatDate(call.created_at), icon: <Clock size={12} /> },
             ].map((d, i) => (
               <div
-                key={i}
+                key={d.label}
                 className="flex items-center gap-2 py-2"
                 style={{ borderBottom: i < 5 ? "1px solid var(--border)" : "none" }}
               >
                 <span style={{ color: "var(--text-muted)" }}>{d.icon}</span>
-                <span className="text-xs w-16 flex-shrink-0" style={{ color: "var(--text-muted)" }}>
+                <span className="w-16 flex-shrink-0 text-xs" style={{ color: "var(--text-muted)" }}>
                   {d.label}
                 </span>
                 <span className="text-xs font-medium" style={{ color: "var(--text-primary)" }}>
@@ -278,119 +549,77 @@ export default function CallDetailPage() {
                 </span>
               </div>
             ))}
-
-            {/* Sentiment indicator */}
-            <div className="mt-3 p-3 rounded-xl flex items-center gap-3" style={{ background: `${sentimentColor}10` }}>
-              {call.sentiment === "very_positive" || call.sentiment === "positive" ? (
+            <div
+              className="mt-3 flex items-center gap-3 rounded-xl p-3"
+              style={{ background: `${sentimentColor}10` }}
+            >
+              {sentLabel.includes("positive") ? (
                 <Smile size={20} style={{ color: sentimentColor }} />
-              ) : call.sentiment === "very_negative" || call.sentiment === "negative" ? (
+              ) : sentLabel.includes("negative") ? (
                 <Frown size={20} style={{ color: sentimentColor }} />
               ) : (
                 <Meh size={20} style={{ color: sentimentColor }} />
               )}
               <div>
                 <p className="text-xs font-bold" style={{ color: sentimentColor }}>
-                  {capitalize(call.sentiment?.replace("_", " ") || "neutral")}
+                  {capitalize(sentLabel.replace(/_/g, " ") || "neutral")}
                 </p>
-                <p className="text-xs" style={{ color: "var(--text-muted)" }}>Customer Sentiment</p>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  Sentiment · escal. {((call.sentiment_analysis?.escalation_likelihood ?? 0) * 100).toFixed(0)}%
+                </p>
               </div>
             </div>
           </div>
 
-          {/* AI Scorecard */}
           {audit ? (
             <div className="glass-card p-4">
-              <div className="flex items-center gap-2 mb-4">
+              <div className="mb-4 flex items-center gap-2">
                 <Brain size={14} style={{ color: "var(--indigo)" }} />
                 <p className="text-xs font-bold" style={{ color: "var(--text-primary)" }}>
-                  AI QUALITY SCORECARD
+                  Quality scorecard
                 </p>
               </div>
-              <div className="flex justify-center mb-4">
-                <ScoreCircle score={audit.overall} size={80} label="Overall" />
+              <div className="mb-4 flex justify-center">
+                <ScoreCircle score={audit.overall_score} size={80} label="Overall" />
               </div>
-              <div className="flex flex-col gap-2 mb-4">
-                {[
-                  { label: "Empathy", score: audit.empathy },
-                  { label: "Accuracy", score: audit.accuracy },
-                  { label: "Resolution", score: audit.resolution },
-                  { label: "Communication", score: audit.communication },
-                  { label: "Compliance", score: audit.compliance },
-                ].map((c) => {
-                  const color =
-                    c.score >= 85 ? "#10B981" : c.score >= 70 ? "#6366F1" : c.score >= 55 ? "#F59E0B" : "#EF4444";
+              <div className="flex flex-col gap-2">
+                {CRITERIA.map((c) => {
+                  const raw = audit[c.key];
+                  const score = typeof raw === "number" ? raw : 0;
+                  const color = barColor(score);
                   return (
-                    <div key={c.label} className="flex items-center gap-2">
-                      <span className="text-xs w-24 flex-shrink-0" style={{ color: "var(--text-muted)" }}>
+                    <div key={c.key} className="flex items-center gap-2">
+                      <span className="w-24 flex-shrink-0 text-xs" style={{ color: "var(--text-muted)" }}>
                         {c.label}
                       </span>
                       <div
-                        className="flex-1 h-1.5 rounded-full overflow-hidden"
+                        className="h-1.5 flex-1 overflow-hidden rounded-full"
                         style={{ background: "var(--bg-elevated)" }}
                       >
                         <motion.div
                           className="h-full rounded-full"
                           initial={{ width: 0 }}
-                          animate={{ width: `${c.score}%` }}
-                          transition={{ duration: 1, delay: 0.1 }}
+                          animate={{ width: `${Math.min(100, score)}%` }}
+                          transition={{ duration: 0.6 }}
                           style={{ background: color }}
                         />
                       </div>
-                      <span className="font-mono text-xs font-bold w-6 text-right" style={{ color }}>
-                        {Math.round(c.score)}
+                      <span className="w-8 text-right font-mono text-xs font-bold" style={{ color }}>
+                        {Math.round(score)}
                       </span>
                     </div>
                   );
                 })}
               </div>
-
-              {/* Highlights */}
-              {audit.call_highlights && audit.call_highlights.length > 0 && (
-                <div className="mb-3">
-                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--emerald)" }}>
-                    HIGHLIGHTS
-                  </p>
-                  {audit.call_highlights.map((h, i) => (
-                    <div key={i} className="flex items-start gap-1.5 mb-1">
-                      <CheckCircle2 size={10} style={{ color: "var(--emerald)", marginTop: 2, flexShrink: 0 }} />
-                      <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{h}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Improvement Areas */}
-              {audit.improvement_areas && audit.improvement_areas.length > 0 && (
-                <div>
-                  <p className="text-xs font-bold mb-1.5" style={{ color: "var(--amber)" }}>
-                    IMPROVEMENT AREAS
-                  </p>
-                  {audit.improvement_areas.map((area, i) => (
-                    <div key={i} className="flex items-start gap-1.5 mb-1">
-                      <AlertCircle size={10} style={{ color: "var(--amber)", marginTop: 2, flexShrink: 0 }} />
-                      <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{area}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {audit.explanation && (
-                <div
-                  className="mt-3 p-3 rounded-lg text-xs leading-relaxed"
-                  style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)", border: "1px solid var(--border)" }}
-                >
-                  {audit.explanation}
-                </div>
-              )}
             </div>
           ) : (
             <div
-              className="glass-card p-6 flex flex-col items-center gap-2 text-center"
+              className="glass-card flex flex-col items-center gap-2 p-6 text-center"
               style={{ border: "1px dashed var(--border)" }}
             >
               <Brain size={28} style={{ color: "var(--text-muted)", opacity: 0.4 }} />
               <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                No audit yet. Click <strong>AI Audit Call</strong> to analyze.
+                No audit yet. Run the pipeline or use manual actions.
               </p>
             </div>
           )}

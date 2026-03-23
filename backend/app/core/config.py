@@ -67,6 +67,15 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_MB: int = 50
     UPLOAD_DIR: str = "./uploads"
 
+    # ---- Twilio Voice (mock defaults in dev; override via .env) ----
+    TWILIO_ACCOUNT_SID: str = "ACmockaccountsid00000000000000000"
+    TWILIO_AUTH_TOKEN: str = "mockauthtoken0000000000000000000"
+    TWILIO_PHONE_NUMBER: str = "+15005550006"
+    TWILIO_TWIML_APP_SID: str = "APmocktwimlappid000000000000000"
+    TWILIO_API_KEY: str = "SKmockapikey000000000000000000000"
+    TWILIO_API_SECRET: str = "mockapisecret000000000000000000"
+    BASE_URL: str = "http://localhost:8000"
+
     @property
     def allowed_origins_list(self) -> List[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",")]

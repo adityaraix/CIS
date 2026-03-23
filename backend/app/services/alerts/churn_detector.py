@@ -110,6 +110,7 @@ class ChurnDetector:
                     "customer_email": customer.email,
                     "churn_risk_score": round(alert.risk_score, 2),
                     "risk_level": alert.risk_level.value,
+                    "status": alert.status.value,
                     "risk_factors": alert.risk_factors,
                     "retention_playbook": alert.retention_playbook,
                     "created_at": alert.created_at.isoformat(),

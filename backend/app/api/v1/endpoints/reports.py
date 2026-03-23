@@ -54,6 +54,17 @@ async def generate_monthly_report(
     return report
 
 
+@router.get("/latest")
+async def get_latest_reports(
+    limit: int = 10,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_supervisor),
+) -> List[Dict[str, Any]]:
+    """Get latest generated reports."""
+    generator = ReportGenerator(db)
+    return await generator.get_latest_reports(limit)
+
+
 @router.get("/{report_id}")
 async def get_report(
     report_id: UUID,
@@ -66,14 +77,3 @@ async def get_report(
     if not report:
         raise HTTPException(status_code=404, detail="Report not found")
     return report
-
-
-@router.get("/latest")
-async def get_latest_reports(
-    limit: int = 10,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_supervisor),
-) -> List[Dict[str, Any]]:
-    """Get latest generated reports."""
-    generator = ReportGenerator(db)
-    return await generator.get_latest_reports(limit)

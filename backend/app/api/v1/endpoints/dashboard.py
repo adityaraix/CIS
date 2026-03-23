@@ -99,6 +99,9 @@ async def get_team_comparison(
     team_avg = sum([a["avg_score"] for a in leaderboard]) / len(leaderboard) if leaderboard else 0
     company_avg = overview.get("avg_ticket_score", 0)
 
+    top_perf = f"{leaderboard[0]['agent_name']} ({leaderboard[0]['avg_score']})" if leaderboard else "N/A"
+    bottom_perf = f"{leaderboard[-1]['agent_name']} ({leaderboard[-1]['avg_score']})" if leaderboard else "N/A"
+
     # Get AI insights
     user_prompt = f"""
 Team Performance Metrics:
@@ -108,8 +111,8 @@ Team Performance Metrics:
 - Agents Analyzed: {len(leaderboard)}
 - Escalation Rate: {overview.get('escalation_rate', 0):.1%}
 
-Top Performer: {leaderboard[0]['agent_name']} ({leaderboard[0]['avg_score']})
-Bottom Performer: {leaderboard[-1]['agent_name']} ({leaderboard[-1]['avg_score']})
+Top Performer: {top_perf}
+Bottom Performer: {bottom_perf}
 
 Provide:
 - team_performance_level: excellent | good | average | needs_improvement

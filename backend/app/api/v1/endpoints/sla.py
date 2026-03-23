@@ -10,12 +10,45 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from sqlalchemy import select, func
+
 from app.models.user import User
+from app.models.alerts import SLAAlert, SLARiskLevel
 from app.middleware.auth import get_current_user, require_supervisor
 from app.services.alerts.sla_monitor import SLAMonitor
 from app.utils.audit_logger import log_action
 
 router = APIRouter(prefix="/sla", tags=["SLA Monitoring"])
+
+
+@router.get("/stats")
+async def get_sla_stats(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_supervisor),
+) -> Dict[str, Any]:
+    """Aggregate SLA alert counts for dashboard widgets."""
+    breached = await db.scalar(
+        select(func.count())
+        .select_from(SLAAlert)
+        .where(SLAAlert.risk_level == SLARiskLevel.BREACHED)
+    )
+    at_risk = await db.scalar(
+        select(func.count())
+        .select_from(SLAAlert)
+        .where(
+            SLAAlert.risk_level.in_([SLARiskLevel.WARNING, SLARiskLevel.CRITICAL])
+        )
+    )
+    total_ack = await db.scalar(
+        select(func.count())
+        .select_from(SLAAlert)
+        .where(SLAAlert.acknowledged.is_(True))
+    )
+    return {
+        "breached": int(breached or 0),
+        "at_risk": int(at_risk or 0),
+        "total_acknowledged": int(total_ack or 0),
+    }
 
 
 @router.post("/check-all")

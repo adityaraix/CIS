@@ -6,8 +6,9 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { CopilotPanel } from "@/components/layout/CopilotPanel";
 import { ToastContainer } from "@/components/shared/ToastContainer";
+import { SoftphoneWidget } from "@/components/calls/SoftphoneWidget";
+import { ActiveCallBanner } from "@/components/calls/ActiveCallBanner";
 import { useAuthStore } from "@/store/authStore";
-import { useUIStore } from "@/store/uiStore";
 
 const PAGE_TITLES: Record<string, string> = {
   "/dashboard":  "Command Center",
@@ -25,7 +26,6 @@ const PAGE_TITLES: Record<string, string> = {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { isAuthenticated } = useAuthStore();
-  const { copilotOpen } = useUIStore();
   const pathname = usePathname();
 
   useEffect(() => {
@@ -46,21 +46,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Header title={title} />
+        <ActiveCallBanner />
 
-        <div className="flex flex-1 overflow-hidden">
-          {/* Main content */}
+        <div className="flex flex-1 overflow-hidden min-h-0">
           <main className="flex-1 overflow-y-auto p-5 lg:p-6">
             <div key={pathname} className="page-enter">
               {children}
             </div>
           </main>
 
-          {/* Copilot panel */}
           <CopilotPanel />
         </div>
       </div>
 
-      {/* Global toast notifications */}
+      <SoftphoneWidget />
       <ToastContainer />
     </div>
   );

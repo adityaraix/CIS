@@ -163,6 +163,8 @@ class SLAMonitor:
         if not alert:
             return False
 
+        alert.acknowledged = True
+
         # Escalate if breached
         ticket = await self.db.get(Ticket, alert.ticket_id)
         if ticket and alert.risk_level == SLARiskLevel.BREACHED:

@@ -28,7 +28,7 @@ CUSTOM_ENUM_TYPES = [
     "calltype", "callstatus", "sentimentlabel", "userrole", "agenttier",
     "coachingcategory", "complianceflagtype", "complianceseverity",
     "risklevel", "alertstatus", "slarisklevel",
-    "reporttype", "gaptype", "gapstatus", "gappriority",
+    "reporttype", "gaptype", "gapstatus", "gappriority", "aiprovider",
 ]
 
 

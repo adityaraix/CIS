@@ -20,12 +20,13 @@ bcrypt==4.2.1
 
 # AI / NLP
 openai==1.58.1
+anthropic==0.45.2
 tiktoken==0.8.0
-transformers==4.47.1
-torch==2.5.1
-sentencepiece==0.2.0
-nltk==3.9.1
-textblob==0.18.0.post0
+#transformers==4.47.1
+#torch==2.5.1
+#sentencepiece==0.2.0
+#nltk==3.9.1
+#textblob==0.18.0.post0
 
 
 # Data validation & serialization
@@ -35,6 +36,7 @@ email-validator==2.2.0
 
 # HTTP Client
 httpx==0.28.1
+twilio==9.4.3
 aiohttp==3.11.11
 
 # File handling
@@ -52,6 +54,7 @@ pytest==8.3.4
 pytest-asyncio==0.25.0
 pytest-cov==6.0.0
 pytest-mock==3.14.0
+aiosqlite==0.20.0
 httpx==0.28.1
 factory-boy==3.3.1
 faker==33.1.0

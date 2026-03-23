@@ -72,6 +72,78 @@ def audit_call_task(self, call_id: str):
         raise self.retry(exc=exc, countdown=30)
 
 
+@celery_app.task(name="calls.auto_process", bind=True, max_retries=3)
+def auto_process_call(self, call_id: str):
+    """
+    transcribe → audit → sentiment → summary.
+    One step failing does not block later steps (except transcribe retry).
+    """
+
+    async def _process():
+        from uuid import UUID
+
+        from app.core.database import async_session_factory
+        from app.models.call import Call
+        from app.services.voice.call_auditor import CallAuditor
+        from app.services.voice.transcription import TranscriptionService
+
+        async with async_session_factory() as db:
+            call_uuid = UUID(call_id)
+            call = await db.get(Call, call_uuid)
+            if not call or not call.audio_file_path:
+                logger.error(
+                    "auto_process_skipped",
+                    call_id=call_id,
+                    reason="no call or no audio",
+                )
+                return
+
+            if not call.transcript_raw:
+                try:
+                    await TranscriptionService(db).transcribe_call(
+                        call_uuid, call.audio_file_path
+                    )
+                    await db.commit()
+                    logger.info("auto_transcribed", call_id=call_id)
+                except Exception as e:
+                    await db.rollback()
+                    logger.error(
+                        "auto_transcribe_failed", call_id=call_id, error=str(e)
+                    )
+                    raise
+
+            try:
+                await CallAuditor(db).audit_call(call_uuid)
+                await db.commit()
+                logger.info("auto_audited", call_id=call_id)
+            except Exception as e:
+                await db.rollback()
+                logger.warning("auto_audit_failed", call_id=call_id, error=str(e))
+
+            try:
+                await CallAuditor(db).analyze_call_sentiment(call_uuid)
+                await db.commit()
+                logger.info("auto_sentiment", call_id=call_id)
+            except Exception as e:
+                await db.rollback()
+                logger.warning("auto_sentiment_failed", call_id=call_id, error=str(e))
+
+            try:
+                await CallAuditor(db).generate_call_summary(call_uuid)
+                await db.commit()
+                logger.info("auto_summary", call_id=call_id)
+            except Exception as e:
+                await db.rollback()
+                logger.warning("auto_summary_failed", call_id=call_id, error=str(e))
+
+            logger.info("auto_process_complete", call_id=call_id)
+
+    try:
+        run_async(_process())
+    except Exception as e:
+        raise self.retry(exc=e, countdown=30)
+
+
 @celery_app.task(name="coaching.generate", bind=True)
 def generate_coaching_task(self, agent_id: str, ticket_id: str = None, call_id: str = None):
     """Background task: generate coaching for an agent."""

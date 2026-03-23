@@ -145,8 +145,9 @@ export interface ChurnRisk {
   customer_email: string;
   churn_risk_score: number;
   risk_level: "low" | "medium" | "high" | "critical";
+  status?: "active" | "acknowledged" | "resolved";
   risk_factors: string[];
-  retention_playbook: string;
+  retention_playbook?: string | null;
   created_at: string;
 }
 
