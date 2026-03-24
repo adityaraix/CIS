@@ -97,6 +97,7 @@ export default function IntegrationsPage() {
   data-slug="${integration.slug}"
   data-theme="${integration.widget_theme_color}"
   data-position="${integration.widget_position}"
+  data-api-base="${API_BASE}"
 ></script>`;
   }
 
