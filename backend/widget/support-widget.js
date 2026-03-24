@@ -988,7 +988,7 @@
   function openLiveChat(tNum) {
     if (!ticketId) return;
 
-    const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsProtocol = API_BASE.startsWith("https") ? "wss:" : "ws:";
     const wsBase = API_BASE.replace(/^https?:/, wsProtocol);
     const wsUrl = `${wsBase}/ws/chat/${ticketId}?sender_name=${encodeURIComponent(customerName || "Customer")}`;
 
