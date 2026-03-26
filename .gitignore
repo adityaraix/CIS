@@ -37,6 +37,9 @@ htmlcov/
 .pytest_cache/
 coverage.xml
 
+# Claude Code
+.claude/
+
 # OS files
 .DS_Store
 Thumbs.db
