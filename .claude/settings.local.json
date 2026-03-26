@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ffmpeg:*)",
+      "Bash(d:/Hackathon/support-intelligence-platform/venv/Scripts/python.exe -m pip install:*)"
+    ]
+  }
+}
