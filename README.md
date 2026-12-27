@@ -1,93 +1,155 @@
-# customer-intelligence-suite
+# Customer Intelligence Suite (NexaAI)
 
+A support-operations platform that brings tickets, live chat, voice calls, a knowledge base, SLA tracking, compliance checks and analytics into one workspace. AI features (reply drafting, summaries, coaching, search, call transcription) run through a pluggable model layer, so you can use a hosted provider or a local model.
 
-
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+## Repository layout
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.signitysolutions.co.in/hackathon-2026/neural-ninjas/customer-intelligence-suite.git
-git branch -M main
-git push -uf origin main
+CIS/
+└── code/
+    ├── backend/         FastAPI API, Celery tasks, Alembic migrations, embeddable chat widget
+    └── frontend/        Next.js dashboard (agents, supervisors, admins)
 ```
 
-## Integrate with your tools
+## Features
 
-- [ ] [Set up project integrations](https://gitlab.signitysolutions.co.in/hackathon-2026/neural-ninjas/customer-intelligence-suite/-/settings/integrations)
+- **Tickets and customers**: ticket lifecycle, routing, customer profiles, repeat-issue detection
+- **Live chat and widget**: embeddable JavaScript widget plus WebSocket chat
+- **Voice calls**: Twilio calling in the browser, recording upload, transcription
+- **Agent copilot**: suggested replies and ticket summaries
+- **Knowledge base**: articles, knowledge-gap detection, semantic search
+- **SLA and alerts**: SLA timers, breach alerts, churn-risk detection
+- **Compliance and PII**: PII detection and redaction, compliance review
+- **Analytics and reports**: dashboards, agent leaderboard, coaching insights, generated reports
+- **Multi-model AI**: OpenAI, Anthropic, Groq and Ollama with failover, managed from Settings
+- **Roles**: admin, supervisor, agent, viewer
 
-## Collaborate with your team
+## Tech stack
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+| Layer | Technology |
+| --- | --- |
+| Backend | Python, FastAPI, SQLAlchemy 2 (async), Alembic, Celery |
+| Data | PostgreSQL 16, Redis 7 |
+| Frontend | Next.js 16, React 19, Tailwind CSS 4, TanStack Query, Zustand, Recharts |
+| Voice | Twilio Voice SDK |
 
-## Test and Deploy
+## Prerequisites
 
-Use the built-in continuous integration in GitLab.
+- Python 3.11 (recommended)
+- Node.js 20 or newer and npm
+- PostgreSQL 16 and Redis 7, or Docker to run both
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+## Setup
 
-***
+### 1. Database and Redis
 
-# Editing this README
+The quickest route is Docker:
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+```bash
+cd code/backend
+docker compose up -d        # PostgreSQL on 5432, Redis on 6379
+```
 
-## Suggestions for a good README
+Without Docker, create the database yourself (the script prints the SQL):
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+```bash
+python -m scripts.setup_db
+```
 
-## Name
-Choose a self-explaining name for your project.
+### 2. Backend
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+```bash
+cd code/backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env        # then edit it, see "Environment variables"
+```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Create the schema. In development (`DEBUG=true`) the API creates missing tables when it starts. To use migrations instead, run:
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```bash
+alembic upgrade head
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+Load sample data (optional):
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+```bash
+python -m scripts.seed_data
+python -m scripts.seed_knowledge_gaps      # optional, knowledge-base gaps
+python scripts/seed_ollama_models.py --ollama-url http://localhost:11434   # optional, registers local models
+```
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+Start the API:
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+```bash
+uvicorn app.main:app --reload --port 8000
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+- API docs: http://localhost:8000/docs
+- Health check: http://localhost:8000/health
+- Embeddable widget script: http://localhost:8000/widget/v1.js
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+Start the background worker in a second terminal (needed for scheduled and async jobs):
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```bash
+celery -A app.tasks.celery_app worker --loglevel=info
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+### 3. Frontend
 
-## License
-For open source projects, say how it is licensed.
+```bash
+cd code/frontend
+npm install
+cp .env.example .env.local
+npm run dev                 # http://localhost:3000
+```
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+## Environment variables
+
+Examples with every variable are in [`code/backend/.env.example`](code/backend/.env.example) and [`code/frontend/.env.example`](code/frontend/.env.example). The ones you must set:
+
+| Variable | Where | Purpose |
+| --- | --- | --- |
+| `SECRET_KEY`, `JWT_SECRET_KEY` | backend | Signing keys. Use long random strings. |
+| `DATABASE_URL`, `DATABASE_URL_SYNC` | backend | Async and sync PostgreSQL URLs |
+| `REDIS_URL`, `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND` | backend | Cache and task queue |
+| `ALLOWED_ORIGINS` | backend | Comma-separated frontend origins |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY` | backend | Optional hosted AI providers |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | backend | Optional local models |
+| `TWILIO_*` | backend | Voice calling (mock values are used when unset) |
+| `NEXT_PUBLIC_API_URL` | frontend | Backend URL including `/api/v1` |
+
+Never commit a real `.env`. It is already ignored.
+
+## Tests
+
+```bash
+cd code/backend
+pytest
+```
+
+## Sample accounts
+
+`scripts/seed_data.py` creates demo users with roles admin, supervisor, agent and viewer. The emails and passwords are in that file. They are for local demos only; delete or change them before any shared deployment.
+
+## Using the widget
+
+```html
+<script
+  src="http://localhost:8000/widget/v1.js"
+  data-company-key="YOUR_COMPANY_KEY"
+  data-slug="your-company-slug"
+  data-theme="#5b4fff"
+  data-position="bottom-right"
+></script>
+```
+
+Integrations are managed from the Integrations page in the dashboard.
+
+## Production notes
+
+- Set `APP_ENV=production` and `DEBUG=false`, and manage the schema with `alembic upgrade head`.
+- Replace every default secret and database password.
+- Restrict `ALLOWED_ORIGINS` to your real frontend URL.
+- Run behind HTTPS; the browser calling feature needs a secure origin.
