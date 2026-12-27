@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Environment files (keep the .example files)
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Build output
+.next/
+out/
+dist/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Runtime data
+uploads/
+
+# Landing page: kept local, not part of the repo
+landing-react/

@@ -197,7 +197,7 @@ async def main():
         print("\n⚠️  Most tests passed. Check the failures above.")
         return 1
     else:
-        print("\n❌ Multiple tests failed. See troubleshooting guide in OLLAMA_SETUP_GUIDE.md")
+        print("\n❌ Multiple tests failed. Check that Ollama is running and OLLAMA_BASE_URL is correct.")
         return 2
 
 
